@@ -65,3 +65,7 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 ## Look
 
 The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, and everything is black, white and grey.
+
+## License
+
+[MIT](LICENSE)
