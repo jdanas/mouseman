@@ -1,0 +1,605 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+[assembly: AssemblyTitle("MouseMan")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+namespace MouseMan
+{
+    static class Program
+    {
+        [STAThread]
+        static void Main()
+        {
+            var app = new Application();
+            app.Run(new MainScreen(Store.Default()).Window);
+        }
+    }
+
+    public class MainScreen
+    {
+        public readonly Window Window;
+        readonly Store _store;
+        readonly Chart _rateChart = new Chart(), _gapChart = new Chart();
+        readonly DispatcherTimer _live = new DispatcherTimer();
+
+        IntPtr _handle;
+        Capture _capture;
+        Overlay _overlay;
+        int _expected;
+        int _duration = 10;
+
+        // Live rate: what each mouse sent since the last refresh
+        class Live { public int Count; public long First, Last; }
+        readonly Dictionary<IntPtr, Live> _seen = new Dictionary<IntPtr, Live>();
+        IntPtr _liveDevice = new IntPtr(-1);
+        int _ticks;
+
+        // Buttons and wheel steps. The letters are the parts of the mouse picture in Pixels.txt.
+        const int ClicksWanted = 10, StepsWanted = 20;
+        static readonly string[] ButtonNames = { "Left", "Right", "Middle", "Back", "Forward" };
+        const string ButtonLetters = "LRMBF";
+        ButtonStats[] _buttons;
+        MouseKeys _keys;
+        WheelStats _wheel;
+        Verdict? _polling;
+        bool _dirty;
+        int _wheelLit;                  // refreshes left to keep the wheel lit after a step
+
+        public MainScreen(Store store)
+        {
+            _store = store;
+            Assembly me = Assembly.GetExecutingAssembly();
+            using (var r = new StreamReader(me.GetManifestResourceStream("Main.xaml")))
+                // The tests are a separate program with the same parts in it, so the name differs there.
+                Window = (Window)XamlReader.Parse(r.ReadToEnd().Replace("assembly=MouseMan", "assembly=" + me.GetName().Name));
+            Window.Icon = Picture("icon", 4);
+
+            Get<Border>("RateChart").Child = _rateChart;
+            Get<Border>("GapChart").Child = _gapChart;
+
+            Options("Expected", new[] { 0, 125, 250, 500, 1000, 2000, 4000, 8000 }, 0,
+                v => v == 0 ? "Not sure" : Analyzer.Num(v), v => _expected = v);
+            Options("Duration", new[] { 10, 30, 60 }, 10, v => v + " s", v => _duration = v);
+
+            Get<RadioButton>("TabCheckup").Checked += delegate { ShowPage("PageCheckup"); };
+            Get<RadioButton>("TabHistory").Checked += delegate { RefreshHistory(); ShowPage("PageHistory"); };
+            for (int i = 1; i <= 3; i++)
+            {
+                int step = i;
+                Get<RadioButton>("Step" + i).Checked += delegate { ShowStep(step); };
+            }
+            Get<Button>("Next1").Click += delegate { GoTo(2); };
+            Get<Button>("Next2").Click += delegate { GoTo(3); };
+            // Scrolling in the wheel box is the test itself and must not move the page.
+            Get<PixelBox>("PadWheel").PreviewMouseWheel += (o, e) => e.Handled = true;
+            Get<Button>("Start").Click += delegate { StartTest(); };
+            Get<Button>("ResetButtons").Click += delegate { ResetButtons(); RefreshSteps(); };
+            Get<Button>("ResetWheel").Click += delegate { _wheel = new WheelStats(); RefreshSteps(); };
+            Get<Button>("OpenFolder").Click += delegate
+            {
+                Directory.CreateDirectory(_store.Folder);
+                Process.Start("explorer.exe", "\"" + _store.Folder + "\"");
+            };
+            var runs = Get<ListView>("Runs");
+            runs.PreviewMouseLeftButtonUp += delegate { OpenSelected(); };
+            runs.KeyDown += (o, e) => { if (e.Key == Key.Enter) OpenSelected(); };
+
+            _wheel = new WheelStats();
+            ResetButtons();
+            RefreshSteps();
+            RefreshHistory();
+
+            Window.SourceInitialized += delegate
+            {
+                _handle = new WindowInteropHelper(Window).Handle;
+                int dark = 1;
+                DwmSetWindowAttribute(_handle, 20, ref dark, 4);
+                HwndSource.FromHwnd(_handle).AddHook(Hook);
+                RawInput.Listen(_handle, false);
+            };
+            _live.Interval = TimeSpan.FromMilliseconds(100);
+            _live.Tick += delegate
+            {
+                if (_dirty || _wheelLit > 0) RefreshSteps();
+                if (++_ticks % 3 == 0) RefreshLive();
+            };
+            _live.Start();
+        }
+
+        T Get<T>(string name) where T : class { return (T)Window.FindName(name); }
+
+        /// <summary>One of our pixel pictures as an image, for the window and program icon.</summary>
+        public static BitmapSource Picture(string name, int size)
+        {
+            var sprite = new Sprite { Picture = name, Size = size };
+            sprite.Measure(new Size(1000, 1000));
+            sprite.Arrange(new Rect(sprite.DesiredSize));
+            // Size is in whole pixels of the picture, whatever the scaling of the screen it is made on.
+            string[] rows = Pixel.Sprites[name];
+            double dpi = 96 * rows[0].Length * size / sprite.DesiredSize.Width;
+            var bmp = new RenderTargetBitmap(rows[0].Length * size, rows.Length * size, dpi, dpi, PixelFormats.Pbgra32);
+            bmp.Render(sprite);
+            return bmp;
+        }
+
+        void Options(string panel, int[] values, int selected, Func<int, string> text, Action<int> pick)
+        {
+            foreach (int v in values)
+            {
+                int value = v;
+                var rb = new RadioButton
+                {
+                    Content = text(v),
+                    GroupName = panel,
+                    Style = (Style)Window.FindResource("Option"),
+                    IsChecked = v == selected
+                };
+                rb.Checked += delegate { pick(value); };
+                Get<Panel>(panel).Children.Add(rb);
+            }
+        }
+
+        public void ShowPage(string page)
+        {
+            foreach (string p in new[] { "PageCheckup", "PageHistory" })
+                Get<FrameworkElement>(p).Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void GoTo(int step)
+        {
+            Get<RadioButton>("Step" + step).IsChecked = true;
+            Get<ScrollViewer>("StepsScroll").ScrollToTop();
+        }
+
+        public void ShowStep(int step)
+        {
+            for (int i = 1; i <= 3; i++)
+                Get<FrameworkElement>("Body" + i).Visibility = i == step ? Visibility.Visible : Visibility.Collapsed;
+            RefreshSteps();
+        }
+
+        // ---- mouse reports while no test is running ----
+
+        IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+        {
+            RawMouse m;
+            if (msg != RawInput.WM_INPUT || _capture != null) return IntPtr.Zero;
+            if (!RawInput.Read(l, out m)) { OnKey(l); return IntPtr.Zero; }
+            long now = Stopwatch.GetTimestamp();
+
+            if (m.X != 0 || m.Y != 0)
+            {
+                Live s;
+                if (!_seen.TryGetValue(m.Device, out s)) _seen[m.Device] = s = new Live();
+                if (s.Count == 0) s.First = now;
+                s.Last = now;
+                s.Count++;
+            }
+            if (m.ButtonFlags != 0)
+                OnButtons(m, now * 1000.0 / Stopwatch.Frequency);
+            return IntPtr.Zero;
+        }
+
+        void RefreshLive()
+        {
+            IntPtr best = IntPtr.Zero;
+            Live top = null;
+            foreach (var kv in _seen)
+                if (top == null || kv.Value.Count > top.Count) { top = kv.Value; best = kv.Key; }
+            if (top != null && top.Count >= 10 && top.Last > top.First)
+            {
+                double hz = (top.Count - 1) * (double)Stopwatch.Frequency / (top.Last - top.First);
+                Get<PixelText>("LiveRate").Text = Analyzer.Num(hz) + " Hz";
+                if (best != _liveDevice)
+                {
+                    _liveDevice = best;
+                    Get<TextBlock>("LiveDevice").Text = RawInput.DeviceName(best);
+                }
+            }
+            _seen.Clear();
+        }
+
+        // ---- polling test ----
+
+        void StartTest()
+        {
+            if (_capture != null) return;
+            Say(null);
+            MONITORINFO mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+            GetMonitorInfoW(MonitorFromWindow(_handle, 2), ref mi);
+
+            Get<Button>("Start").IsEnabled = false;
+            var c = _capture = new Capture(mi.rcMonitor, _duration);
+            c.Ready += () => Window.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_capture != c) return;
+                _overlay = new Overlay(c, _duration, mi.rcMonitor);
+                _overlay.Show();
+            }));
+            c.Done += (run, why) => Window.Dispatcher.BeginInvoke(new Action(() => TestDone(run, why)));
+            c.Start();
+        }
+
+        void TestDone(RunData run, string why)
+        {
+            _capture = null;
+            if (_overlay != null) { _overlay.Close(); _overlay = null; }
+            RawInput.Listen(_handle, false);
+            Window.Activate();
+            Get<Button>("Start").IsEnabled = true;
+            if (run == null) { Say(why); return; }
+
+            run.ExpectedHz = _expected;
+            run.Label = Get<TextBox>("RunLabel").Text.Trim();
+            RunResult r = Analyzer.Analyze(run);
+            ShowResult(run, r);
+            if (r.Verdict == Verdict.NotEnough) return;     // nothing worth keeping
+            try { _store.Save(run, r); }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                Say("The result could not be saved: " + e.Message);
+            }
+            RefreshHistory();
+        }
+
+        void Say(string text)
+        {
+            var m = Get<TextBlock>("Message");
+            m.Text = text ?? "";
+            m.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        public void ShowResult(RunData run, RunResult r)
+        {
+            _polling = r.Verdict;
+            Get<FrameworkElement>("Result").Visibility = Visibility.Visible;
+            RefreshSteps();
+            Get<PixelText>("Headline").Text = r.Headline;
+            Get<TextBlock>("Detail").Text = r.Detail;
+            Get<TextBlock>("RunInfo").Text = run.Device + ", " + run.When.ToString("d MMM yyyy, HH:mm")
+                + (run.Label == "" ? "" : ", " + run.Label);
+
+            var tips = Get<StackPanel>("Tips");
+            tips.Children.Clear();
+            foreach (string tip in r.Tips)
+                tips.Children.Add(new TextBlock { Text = tip, Style = (Style)Window.FindResource("Body"), Margin = new Thickness(0, 0, 0, 6) });
+
+            bool numbers = r.Verdict != Verdict.NotEnough;
+            Get<FrameworkElement>("Numbers").Visibility = numbers ? Visibility.Visible : Visibility.Collapsed;
+            if (!numbers) return;
+
+            var rows = Get<Panel>("Rows");
+            rows.Children.Clear();
+            Row(rows, "Average rate", "while moving", Analyzer.Num(r.AverageHz) + " Hz");
+            Row(rows, "Reports arrived", r.Lost == 0 ? "none missing" : Analyzer.Num(r.Lost) + " missing", Analyzer.Pct(r.DeliveredPct));
+            Row(rows, "On time", "one expected every " + Ms(r.SlotUs / 1000), Analyzer.Pct(r.OnTimePct));
+            Row(rows, "Longest wait", "99% came within " + Ms(r.P99Ms), Ms(r.LongestGapMs));
+            Row(rows, "Freezes", "silent in the middle of a movement", Analyzer.Num(r.Freezes));
+
+            _rateChart.Show(r.BucketRate, r.BucketSec, r.RateHz, "Expected " + Analyzer.Num(r.RateHz) + " Hz", v => Analyzer.Num(v) + " Hz");
+            _gapChart.Show(r.BucketMaxGapMs, r.BucketSec, r.SlotUs / 1000, "Expected " + Ms(r.SlotUs / 1000), Ms);
+        }
+
+        static string Ms(double ms)
+        {
+            return ms.ToString(ms >= 100 ? "0" : ms >= 10 ? "0.#" : ms >= 1 ? "0.##" : "0.###", CultureInfo.InvariantCulture) + " ms";
+        }
+
+        /// <summary>A line of a list: what it is, a remark, and the figure on the right.</summary>
+        void Row(Panel into, string label, string note, string value)
+        {
+            var row = new Grid { MinHeight = 40 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(128) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var parts = new FrameworkElement[]
+            {
+                new TextBlock { Text = label },
+                new TextBlock { Text = note, Style = (Style)Window.FindResource("Note"), Margin = new Thickness(0, 0, 12, 0) },
+                new PixelText { Text = value, Size = 2 }
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                parts[i].VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(parts[i], i);
+                row.Children.Add(parts[i]);
+            }
+            into.Children.Add(row);
+        }
+
+        // ---- buttons, wheel and progress ----
+
+        void ResetButtons()
+        {
+            _buttons = new ButtonStats[5];
+            for (int i = 0; i < 5; i++) _buttons[i] = new ButtonStats();
+            _keys = new MouseKeys();
+        }
+
+        /// <summary>Counts keys that come from the mouse itself. Keys from a real keyboard are ignored.</summary>
+        void OnKey(IntPtr input)
+        {
+            IntPtr device;
+            int code;
+            bool media, down;
+            if (!Get<PixelBox>("PadButtons").IsMouseOver || !RawInput.ReadKey(input, out device, out code, out media, out down)) return;
+            string id = RawInput.DeviceId(device);
+            if (id == "" || id != RawInput.DeviceId(_liveDevice)) return;
+            _keys.Key(code, media, down);
+            _dirty = true;
+        }
+
+        void OnButtons(RawMouse m, double ms)
+        {
+            // Not over the box while it is hidden, so these also tell which step is open.
+            bool clicks = Get<PixelBox>("PadButtons").IsMouseOver, scrolls = Get<PixelBox>("PadWheel").IsMouseOver;
+            for (int i = 0; i < 5; i++)
+            {
+                // Each button has a "pressed" bit followed by a "released" bit.
+                if ((m.ButtonFlags & (1 << (2 * i))) != 0 && clicks) { _buttons[i].Press(ms); _dirty = true; }
+                if ((m.ButtonFlags & (2 << (2 * i))) != 0 && _buttons[i].Down) { _buttons[i].Release(ms); _dirty = true; }
+            }
+            if ((m.ButtonFlags & 0x400) != 0 && scrolls)
+            {
+                _wheel.Step(m.ButtonData, ms);
+                _wheelLit = 2;
+                _dirty = true;
+            }
+        }
+
+        /// <summary>Puts made-up numbers on the page, for the pictures the tests draw.</summary>
+        public void ShowCounts(ButtonStats[] buttons, MouseKeys keys, WheelStats wheel)
+        {
+            _buttons = buttons;
+            _keys = keys;
+            _wheel = wheel;
+            RefreshSteps();
+        }
+
+        void RefreshSteps()
+        {
+            _dirty = false;
+            if (_wheelLit > 0) _wheelLit--;
+
+            // Buttons
+            string pressed = "", tested = "", bad = "";
+            int clicks = 0, wanted = 0;
+            var rows = Get<Panel>("ButtonRows");
+            rows.Children.Clear();
+            for (int i = 0; i < 5; i++)
+            {
+                ButtonStats b = _buttons[i];
+                clicks += b.Presses;
+                if (i < 3) wanted += Math.Min(b.Presses, ClicksWanted);     // side buttons are optional
+                if (b.Down) pressed += ButtonLetters[i];
+                if (b.Presses > 0) tested += ButtonLetters[i];
+                if (b.Bounces > 0) bad += (bad == "" ? "" : ", ") + ButtonNames[i].ToLowerInvariant();
+                Row(rows, ButtonNames[i], b.Presses == 0 ? "not pressed yet" : b.Bounces == 0 ? "no false clicks"
+                    : b.Bounces + (b.Bounces == 1 ? " false click" : " false clicks"), Analyzer.Num(b.Presses));
+            }
+            if (_keys.Presses > 0) Row(rows, "Set to a key", "sent " + _keys.Last, Analyzer.Num(_keys.Presses));
+            Get<Sprite>("ButtonArt").Light(pressed, tested);
+            var hint = Get<TextBlock>("ButtonHint");
+            bool back = _buttons[3].Presses > 0, forward = _buttons[4].Presses > 0;
+            hint.Text = _keys.Presses > 0
+                ? "One of your buttons sends " + _keys.Last + " instead of a mouse click. The button works. To change what it does, use your mouse's own software."
+                : back != forward
+                ? "Pressed " + (back ? "Forward" : "Back") + " and nothing counted? Then nothing from it reached Windows. It may be set to change something inside the mouse, like DPI, or its switch may be broken."
+                : "";
+            hint.Visibility = hint.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+            bool buttonsDone = wanted == 3 * ClicksWanted;
+            if (bad != "")
+                Verdicts("Button", "Possible double-click fault: " + bad, "A new press came less than " + ButtonStats.BounceMs
+                    + " ms after letting go. Fingers are rarely that quick, so the switch is probably wearing out.");
+            else if (clicks + _keys.Presses == 0)
+                Verdicts("Button", "", "This looks for clicks you did not make.");
+            else
+                Verdicts("Button", buttonsDone ? "No faults found" : "No faults so far",
+                    "Worn switches often misbehave only now and then, so more clicks make this more certain.");
+
+            // Wheel
+            int steps = _wheel.Up + _wheel.Down;
+            var wheel = Get<Panel>("WheelRows");
+            wheel.Children.Clear();
+            Row(wheel, "Down", "", Analyzer.Num(_wheel.Down));
+            Row(wheel, "Up", "", Analyzer.Num(_wheel.Up));
+            Row(wheel, "Wrong way", "against your scrolling", Analyzer.Num(_wheel.Jumps));
+            Get<Sprite>("WheelArt").Light(_wheelLit > 0 ? "M" : "", steps > 0 ? "M" : "");
+            int scrolled = Math.Min(_wheel.Up, StepsWanted) + Math.Min(_wheel.Down, StepsWanted);
+            bool wheelDone = scrolled == 2 * StepsWanted;
+            if (_wheel.Jumps > 0)
+                Verdicts("Wheel", "The wheel jumped the wrong way", "Single steps went against the direction you scrolled. Dust or a worn wheel sensor often causes this.");
+            else if (steps == 0)
+                Verdicts("Wheel", "", "This looks for steps that go against the direction you scroll.");
+            else
+                Verdicts("Wheel", wheelDone ? "No faults found" : "No faults so far", "Every step went the way you scrolled.");
+
+            // Step markers
+            string mark = null, status = "Not tested";
+            switch (_polling)
+            {
+                case Verdict.Steady: case Verdict.Good: mark = "check"; status = _polling.ToString(); break;
+                case Verdict.Uneven: mark = "warn"; status = "Uneven"; break;
+                case Verdict.Unreliable: mark = "cross"; status = "Unreliable"; break;
+                case Verdict.NotEnough: mark = "retry"; status = "Try again"; break;
+            }
+            Mark(1, mark, status);
+            Mark(2, bad != "" ? "warn" : buttonsDone ? "check" : null, bad != "" ? "Possible fault" : buttonsDone ? "No faults" : clicks > 0 ? "Testing" : "Not tested");
+            Mark(3, _wheel.Jumps > 0 ? "warn" : wheelDone ? "check" : null, _wheel.Jumps > 0 ? "Possible fault" : wheelDone ? "No faults" : steps > 0 ? "Testing" : "Not tested");
+
+            // Side column
+            bool polled = _polling != null && _polling != Verdict.NotEnough;
+            var progress = Get<Panel>("Progress");
+            progress.Children.Clear();
+            Progress(progress, "Polling", polled ? 1 : 0, 1, polled ? "Done" : "To do");
+            Progress(progress, "Buttons", wanted, 3 * ClicksWanted, wanted + " / " + 3 * ClicksWanted + " clicks");
+            Progress(progress, "Wheel", scrolled, 2 * StepsWanted, scrolled + " / " + 2 * StepsWanted + " steps");
+        }
+
+        void Verdicts(string which, string title, string text)
+        {
+            var t = Get<TextBlock>(which + "Verdict");
+            t.Text = title;
+            t.Visibility = title == "" ? Visibility.Collapsed : Visibility.Visible;
+            Get<TextBlock>(which + "Detail").Text = text;
+        }
+
+        /// <summary>The circle in front of a step: its number, or a sign once there is a result.</summary>
+        void Mark(int step, string sign, string status)
+        {
+            var header = Get<RadioButton>("Step" + step);
+            header.Content = status;
+            bool open = header.IsChecked == true, good = sign == "check";
+            var box = Get<PixelBox>("Mark" + step);
+            box.Stroke = open || sign != null ? Pixel.Ink : Pixel.Rule;
+            box.Fill = good ? Pixel.Ink : Pixel.Page;
+            Brush ink = good ? Pixel.Page : open || sign != null ? Pixel.Ink : Pixel.Mid;
+            FrameworkElement inside = sign != null
+                ? (FrameworkElement)new Sprite { Picture = sign, Size = 2, Foreground = ink }
+                : new PixelText { Text = step.ToString(), Size = 2, Foreground = ink };
+            inside.HorizontalAlignment = HorizontalAlignment.Center;
+            inside.VerticalAlignment = VerticalAlignment.Center;
+            box.Child = inside;
+        }
+
+        void Progress(Panel into, string label, int done, int of, string text)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 12, 0, 6) };
+            var right = new TextBlock { Text = text, Style = (Style)Window.FindResource("Note") };
+            DockPanel.SetDock(right, Dock.Right);
+            line.Children.Add(right);
+            line.Children.Add(new TextBlock { Text = label, FontSize = 14 });
+            into.Children.Add(line);
+            into.Children.Add(new PixelBar { Value = (double)done / of });
+        }
+
+        // ---- history ----
+
+        public void RefreshHistory()
+        {
+            List<SavedRun> runs;
+            try { runs = _store.List(); }
+            catch (UnauthorizedAccessException) { runs = new List<SavedRun>(); }
+            Get<ListView>("Runs").ItemsSource = runs;
+            Get<ListView>("Runs").Visibility = runs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("HistoryEmpty").Visibility = runs.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+
+            var recent = Get<Panel>("Recent");
+            recent.Children.Clear();
+            var note = (Style)Window.FindResource("Note");
+            if (runs.Count == 0) recent.Children.Add(new TextBlock { Text = "Your polling tests will be listed here.", Style = note });
+            for (int i = 0; i < runs.Count && i < 3; i++)
+            {
+                recent.Children.Add(new TextBlock { Text = runs[i].Rate + ", " + runs[i].Verdict.ToLowerInvariant(), FontSize = 14, Margin = new Thickness(0, 6, 0, 0) });
+                recent.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
+            }
+
+            Get<TextBlock>("HistoryNote").Text = "Click a run to open it. Each one is a CSV file in " + _store.Folder;
+        }
+
+        void OpenSelected()
+        {
+            var saved = Get<ListView>("Runs").SelectedItem as SavedRun;
+            if (saved == null) return;
+            try
+            {
+                RunData run = Store.Load(saved.Path);
+                Say(null);
+                ShowResult(run, Analyzer.Analyze(run));
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is FormatException || e is KeyNotFoundException)) throw;
+                Say("That run could not be opened: " + e.Message);
+            }
+            Get<RadioButton>("TabCheckup").IsChecked = true;
+            GoTo(1);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr m, ref MONITORINFO info);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+    }
+
+    /// <summary>The countdown shown on top of the dark test window. Never takes the focus.</summary>
+    class Overlay : Window
+    {
+        readonly DispatcherTimer _timer = new DispatcherTimer();
+
+        public Overlay(Capture capture, int duration, RECT monitor)
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowActivated = false;
+            ShowInTaskbar = false;
+            Topmost = true;
+            Width = 560;
+            Height = 220;
+            Background = Pixel.Page;
+            Foreground = Pixel.Ink;
+            FontFamily = new FontFamily("Segoe UI");
+
+            var big = new PixelText { Size = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 24) };
+            var small = new TextBlock { FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center };
+            var esc = new TextBlock { Text = "Esc to stop", FontSize = 14, Foreground = Pixel.Mid, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(big);
+            stack.Children.Add(small);
+            stack.Children.Add(esc);
+            Content = stack;
+
+            Action update = () =>
+            {
+                double e = capture.Elapsed;
+                // Only changes once a second: drawing is work the measurement should not compete with.
+                big.Text = Math.Max(0, Math.Ceiling(e < 0 ? -e : duration - e)).ToString("0");
+                small.Text = e < 0 ? "Start moving the mouse in quick circles" : "Measuring. Keep circling.";
+            };
+            update();
+            _timer.Interval = TimeSpan.FromMilliseconds(100);
+            _timer.Tick += delegate { update(); };
+            _timer.Start();
+            Closed += delegate { _timer.Stop(); };
+
+            SourceInitialized += delegate
+            {
+                IntPtr h = new WindowInteropHelper(this).Handle;
+                const int ExStyle = -20, NoActivate = 0x08000000, ToolWindow = 0x80;
+                SetWindowLongW(h, ExStyle, GetWindowLongW(h, ExStyle) | NoActivate | ToolWindow);
+                // Twice: the first move can land on a monitor with another scale, which resizes it.
+                Center(h, monitor);
+                Center(h, monitor);
+            };
+        }
+
+        static void Center(IntPtr h, RECT m)
+        {
+            RECT r;
+            GetWindowRect(h, out r);
+            int x = (m.Left + m.Right - (r.Right - r.Left)) / 2, y = (m.Top + m.Bottom - (r.Bottom - r.Top)) / 2;
+            SetWindowPos(h, new IntPtr(-1), x, y, 0, 0, 0x1 | 0x10);    // keep size, don't activate
+        }
+
+        [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int i);
+        [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int i, int v);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
+    }
+}

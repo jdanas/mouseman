@@ -1,0 +1,67 @@
+# MouseMan
+
+A small Windows app that checks whether your mouse really polls at the rate it should, and whether its buttons and wheel can be trusted.
+
+![The polling step, with example data](docs/polling.png)
+
+The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), which is free but closed source. MouseMan is written from scratch and shares no code, text or scoring with it.
+
+## Run it
+
+```powershell
+.\build.ps1
+.\build\MouseMan.exe
+```
+
+It builds with the C# compiler that is part of Windows 10 and 11, so there is nothing to install. If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File build.ps1`.
+
+`.\build.ps1 -Test` also runs the tests, which feed made-up mice with known faults through the analysis.
+
+## What it does
+
+The checkup has three steps, and a side column shows your live polling rate and progress.
+
+- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, how many reports arrived, how many were on time, the longest wait, and whether late reports point to the mouse or to the PC.
+- **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
+- **Wheel**: finds steps that go against the direction you scroll.
+- **History**: every polling test is saved as a CSV in `Documents\MouseMan`. Click one to open it again.
+
+It needs no admin rights, never goes online, and changes no settings.
+
+![The buttons step, with example data](docs/buttons.png)
+
+## How a result is judged
+
+| Result | Reports arrived | On time | Freezes |
+|---|---|---|---|
+| Steady | 99.9% or more | 99% or more | 0 |
+| Good | 99% or more | 95% or more | 0 |
+| Uneven | 95% or more | 85% or more | up to 1 |
+| Unreliable | anything below that | | |
+
+These limits are our own choice, not a standard. They are in `Judge` in `src/Analyzer.cs`.
+
+- **On time** means within half a slot of when it was due. At 1,000 Hz a slot is 1 ms.
+- **Late or missing**: if the reports after a gap are squeezed together and the count works out, they were late. Otherwise they are missing.
+- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after. Lifting the mouse looks the same.
+
+## Limits
+
+- It measures when reports reach Windows. It can't see inside the mouse, and it doesn't measure click-to-screen delay.
+- A slow-moving mouse has nothing to send at times. The app says so when that affects a result.
+- Remote desktop and most virtual machines send positions instead of movement, so they can't be tested.
+
+## Where things are
+
+- `src/Capture.cs`: records reports on its own thread
+- `src/Analyzer.cs`: works out the rate, faults and verdict
+- `src/SwitchTester.cs`: false clicks, wheel jumps, and buttons that send keys
+- `src/RawInput.cs`: talks to Windows, looks up mouse names
+- `src/Store.cs`: saved runs
+- `src/App.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
+- `src/Pixel.cs`, `src/Pixels.txt`: the pixel lettering, pictures and panels. Edit `Pixels.txt` to change a letter or picture
+- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, and `--icon src/app.ico` redraws the program icon
+
+## Look
+
+The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, and everything is black, white and grey.
