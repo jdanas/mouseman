@@ -55,6 +55,53 @@ namespace MouseMan
             m.RefreshHistory();
             m.ShowPage("PageHistory");
             Shot(m, dir, "6-history");
+            return Review(dir, ExampleMice(), "7-review");
+        }
+
+        /// <summary>Two made-up mice with a good number of tests, for the pictures of the review.</summary>
+        static System.Collections.Generic.List<MouseReview> ExampleMice()
+        {
+            var tests = new System.Collections.Generic.List<TestRecord>();
+            var day = new DateTime(2026, 1, 2, 15, 0, 0);
+            Action<string, int, double, double> add = (name, hz, jitter, loss) =>
+            {
+                var rnd = new Random(tests.Count);
+                RunData run = new Tests.Fake { Hz = hz, JitterUs = jitter * 1e6 / hz, Drop = (i, us) => rnd.NextDouble() < loss * (us % 3e6 > 2e6 ? 3 : 0.2),
+                    Speed = us => 1 + 0.6 * Math.Sin(us / 3e5) }.Make();
+                tests.Add(new TestRecord { When = day.AddMinutes(tests.Count), Device = name, ExpectedHz = hz, Result = Analyzer.Analyze(run) });
+            };
+            foreach (double loss in new[] { 0.02, 0.05 }) add("Example office mouse", 125, 0.3, loss);
+            foreach (double loss in new[] { 0.0002, 0.0005, 0.0003, 0.002, 0.0001 }) add("Example wireless mouse", 1000, 0.12, loss);
+            foreach (double loss in new[] { 0.004, 0.012, 0.006 }) add("Example wireless mouse", 4000, 0.3, loss);
+            var checks = new System.Collections.Generic.List<CheckRecord>();
+            var b = new CheckRecord { Kind = "buttons", Device = "Example wireless mouse", When = day };
+            b.Lines.Add(new CheckLine { Part = "Left", Count = 120, Faults = 1, HoldMs = 78 });
+            b.Lines.Add(new CheckLine { Part = "Right", Count = 60, HoldMs = 84 });
+            b.Lines.Add(new CheckLine { Part = "Middle", Count = 40, HoldMs = 102 });
+            checks.Add(b);
+            var w = new CheckRecord { Kind = "wheel", Device = "Example wireless mouse", When = day };
+            w.Lines.Add(new CheckLine { Part = "Wheel", Count = 240 });
+            checks.Add(w);
+            return Reviewer.Build(tests, checks);
+        }
+
+        /// <summary>Draws the review of all tests in a folder, and prints it as text.</summary>
+        public static int ReviewOf(string dir, string folder)
+        {
+            Directory.CreateDirectory(dir);
+            var mice = new ReviewLoader(new Store(folder)).Load();
+            foreach (MouseReview r in mice) Console.WriteLine(Reviewer.AsText(r) + "\n" + string.Join("\n", r.ToDo.ToArray()));
+            return Review(dir, mice, "7-review");
+        }
+
+        static int Review(string dir, System.Collections.Generic.List<MouseReview> mice, string name)
+        {
+            var m = new MainScreen(new Store(Path.Combine(dir, "none")));
+            m.ShowReviews(mice);
+            m.ShowPage("PageReview");
+            ((System.Windows.Controls.RadioButton)m.Window.FindName("TabCheckup")).IsChecked = false;
+            Shot(m, dir, name);
+            using (var f = File.Create(Path.Combine(dir, "8-review-picture.png"))) m.ReviewPicture().Save(f);
             return 0;
         }
 
@@ -104,7 +151,7 @@ namespace MouseMan
 
         static void Shot(MainScreen m, string dir, string name, int W = 1064)
         {
-            int H = name[0] == '2' || name[0] == '3' ? 2700 : 840;
+            int H = name[0] == '2' || name[0] == '3' ? 3300 : name[0] == '7' ? 1700 : 840;
             var root = (FrameworkElement)m.Window.Content;
             m.Window.Content = null;
             var host = new System.Windows.Controls.Border { Background = m.Window.Background, Child = root };

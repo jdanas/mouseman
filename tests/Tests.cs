@@ -14,6 +14,7 @@ namespace MouseMan
         {
             if (args.Length == 2 && args[0] == "--render") return Render.Pages(args[1]);
             if (args.Length == 3 && args[0] == "--render") return Render.Run(args[1], args[2]);
+            if (args.Length == 3 && args[0] == "--review") return Render.ReviewOf(args[1], args[2]);
             if (args.Length == 2 && args[0] == "--icon") return Render.Icon(args[1]);
             if (args.Length == 2 && args[0] == "--poster") return Poster.Draw(args[1]);
 
@@ -22,6 +23,7 @@ namespace MouseMan
             Saving();
             OldFiles();
             Clicking();
+            Reviews();
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;
@@ -126,6 +128,7 @@ namespace MouseMan
 
             CloserLook();
             Scores();
+            Figures();
 
             Expect("no movement", new Fake { Seconds = 0.05 }, r => r.Verdict == Verdict.NotEnough);
             Check("empty run", Analyzer.Analyze(new RunData { DurationSec = 10 }).Verdict == Verdict.NotEnough, "");
@@ -150,6 +153,111 @@ namespace MouseMan
             m = Analyzer.Around(run, r, 9.9, 10, 100);
             Check("a closer look stays inside the test", m.ToSec <= 10 && m.Lost == 0 && m.Reports >= 99, m.FromSec + " to " + m.ToSec);
             Check("a few bad reports never show as 0.0%", Analyzer.Share(1, 20000) == "<0.1%" && Analyzer.Share(0, 20000) == "0.0%", Analyzer.Share(1, 20000));
+        }
+
+        /// <summary>The figures that describe a test without changing its score.</summary>
+        static void Figures()
+        {
+            Func<double, double> waves = us => 1 + 0.6 * Math.Sin(us / 3e5);
+            Expect("a perfect mouse keeps its rate in the slowest 1%", new Fake { JitterUs = 0 }, r => Math.Abs(r.LowHz - 1000) < 1 && r.MostLost == 0 && r.WorstSecondPct == 100);
+            Expect("a lost report every 50 shows as half the rate in the slowest 1%", new Fake { Drop = (i, us) => i % 50 == 0 },
+                r => Math.Abs(r.LowHz - 500) < 15 && r.MostLost == 1);
+            Expect("the worst second is found", new Fake { Drop = (i, us) => us > 4e6 && us < 5e6 && i % 5 == 0 },
+                r => r.WorstSecondAt == 4 && Math.Abs(r.WorstSecondPct - 60) < 3);
+            Expect("every judged wait is in the spread once", new Fake { Drop = (i, us) => i % 9 == 0 },
+                r => Sum(r.Spread) == r.Counted && r.Spread[10] > 0.85 * r.Counted && r.Spread[20] > 0.1 * r.Counted);
+            var rnd = new Random(5);
+            Expect("losses that have nothing to do with speed look the same at every speed", new Fake { Speed = waves, Drop = (i, us) => rnd.NextDouble() < (us % 1e6 < 2e5 ? 0.3 : 0) },
+                r => Math.Abs(r.Speeds[0].OnTimePct - r.Speeds[2].OnTimePct) < 5 && r.Speeds[1].Counted > 1000);
+            Expect("a mouse that fails when moved fast is caught", new Fake { Speed = waves, Drop = (i, us) => waves(us) > 1.45 && i % 5 == 0 },
+                r => r.Speeds[2].OnTimePct < r.Speeds[1].OnTimePct - 10 && r.Speeds[0].OnTimePct > 99);
+            RunResult even = Analyzer.Analyze(new Fake { Drop = (i, us) => i % 9 == 0 }.Make());
+            Check("the thirds add up to the whole", even.Speeds[0].Counted + even.Speeds[1].Counted + even.Speeds[2].Counted == even.Counted, "");
+        }
+
+        static int Sum(int[] a) { int s = 0; foreach (int v in a) s += v; return s; }
+
+        static TestRecord Tested(string device, string name, int minute, Fake f)
+        {
+            return new TestRecord { Device = device, Name = name, ExpectedHz = f.Expected, When = new DateTime(2026, 1, 2, 15, minute, 0), Result = Analyzer.Analyze(f.Make()) };
+        }
+
+        static void Reviews()
+        {
+            Console.WriteLine("Review");
+            Check("no faults in 30 clicks still allows 9.5%", Math.Abs(Reviewer.AtMostPct(0, 30) - 9.503) < 0.01, Reviewer.AtMostPct(0, 30).ToString());
+            Check("1 fault in 100 allows 4.7%", Math.Abs(Reviewer.AtMostPct(1, 100) - 4.656) < 0.01, Reviewer.AtMostPct(1, 100).ToString());
+            Check("nothing but faults allows 100%", Reviewer.AtMostPct(3, 3) == 100 && Reviewer.AtMostPct(0, 0) == 100, "");
+
+            var tests = new List<TestRecord>();
+            for (int i = 0; i < 4; i++) tests.Add(Tested("Receiver", i == 3 ? "Fast one" : "", i, new Fake { JitterUs = 20 }));
+            tests.Add(Tested("Receiver", "", 5, new Fake { Drop = (i, us) => i % 3 == 0 }));   // one bad test
+            tests.Add(Tested("Receiver", "", 6, new Fake { Hz = 4000, JitterUs = 5 }));
+            tests.Add(Tested("Other", "", 7, new Fake { Hz = 500, Expected = 1000 }));
+            tests.Add(Tested("Other", "", 8, new Fake { Seconds = 0.05 }));
+            var checks = new List<CheckRecord>();
+            for (int i = 0; i < 2; i++)
+            {
+                var c = new CheckRecord { Kind = "buttons", Device = "Receiver", When = new DateTime(2026, 1, 1) };
+                c.Lines.Add(new CheckLine { Part = "Left", Count = 50, Faults = i, HoldMs = 80 + 20 * i });
+                checks.Add(c);
+            }
+            List<MouseReview> mice = Reviewer.Build(tests, checks);
+            Check("tests are grouped by mouse, newest first", mice.Count == 2 && mice[0].Name == "Other" && mice[1].Name == "Fast one", mice.Count + " " + mice[0].Name);
+            MouseReview m = mice[1];
+            Check("a name reaches back to older tests", m.Tests == 6, m.Tests.ToString());
+            Check("one bad test doesn't sink the review", m.Best.Score > 9 && m.Best.Lowest < 4, m.Best.Score + " from " + m.Best.Lowest);
+            Check("a rate with one test doesn't win over one with five", m.Best.RateHz == 1000 && m.Rates.Count == 2, m.Best.RateHz.ToString());
+            Check("very different tests are called out", m.Trust == "It varies", m.Trust);
+            Check("checks of the same button add up", m.Buttons.Count == 1 && m.Buttons[0].Count == 100 && m.Buttons[0].Faults == 1 && m.Buttons[0].HoldMs == 90, m.Buttons[0].Count.ToString());
+            Check("the overall score is the lowest tested part", m.Parts.Count == 2 && m.Weakest.Name == "Buttons" && Math.Abs(m.Score - 7) < 0.01, m.Score.ToString());
+            Check("a rate below the set one is mentioned", mice[0].Findings.Exists(f => f.StartsWith("In 1 test it ran slower")) && mice[0].Tests == 1, "");
+            tests.Add(Tested("Receiver", "Slow one", 9, new Fake()));
+            Check("two names on one receiver stay apart", Reviewer.Build(tests, checks).Count == 4, Reviewer.Build(tests, checks).Count.ToString());
+            Check("the text has a line for each rate", Reviewer.AsText(m).Contains("| 4,000 Hz | 1 |") && Reviewer.AsText(m).Contains("| 1,000 Hz | 5 |"), Reviewer.AsText(m));
+            Check("a mouse with only a button check is reviewed too", Reviewer.Build(new List<TestRecord>(), checks)[0].Best == null, "");
+
+            string dir = Path.Combine(Path.GetTempPath(), "mouseman-check-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new Store(dir);
+                var s = new MainScreen(store);
+                double ms = 0;
+                Action<int, int> click = (button, times) =>
+                {
+                    for (int i = 0; i < times; i++, ms += 200)
+                    {
+                        s.Count("Clicker", new RawMouse { ButtonFlags = (ushort)(1 << 2 * button) }, ms, true, false);
+                        s.Count("Clicker", new RawMouse { ButtonFlags = (ushort)(2 << 2 * button) }, ms + 70, true, false);
+                    }
+                };
+                click(0, 10); click(1, 10);
+                s.SaveChecks();
+                Check("a half-done check is not saved", store.Checks().Count == 0, "");
+                click(2, 10); s.SaveChecks(); s.SaveChecks();
+                click(0, 5); s.SaveChecks();
+                List<CheckRecord> saved = store.Checks();
+                Check("a check that goes on replaces itself", saved.Count == 1 && saved[0].Lines.Count == 3 && saved[0].Lines[0].Count == 15 && saved[0].Lines[0].HoldMs == 70 && saved[0].Device == "Clicker", saved.Count.ToString());
+                for (int i = 0; i < 40; i++) s.Count("Clicker", new RawMouse { ButtonFlags = 0x400, ButtonData = (short)(i < 20 ? -120 : 120) }, i * 500, false, true);
+                s.SaveChecks();
+                Check("the wheel check is saved beside it", store.Checks().Count == 2, store.Checks().Count.ToString());
+                Check("checks stay out of the history", store.List().Count == 0, store.List().Count.ToString());
+                s.Count("Another", new RawMouse { ButtonFlags = 1 }, 0, true, false);
+                s.SaveChecks();
+                Check("another mouse starts its own count", store.Checks().Count == 2, store.Checks().Count.ToString());
+                RunData run = new Fake().Make();
+                run.Name = "My mouse"; run.Device = "Clicker";
+                store.Save(run, Analyzer.Analyze(run));
+                List<MouseReview> all = new ReviewLoader(store).Load();
+                Check("saved tests and checks come back as one mouse", all.Count == 1 && all[0].Name == "My mouse" && all[0].Parts.Count == 3 && store.List()[0].Mouse == "My mouse", all.Count.ToString());
+                s.ShowReviews(all);
+                Check("the page shows it", ((System.Windows.Controls.TextBlock)s.Window.FindName("ReviewName")).Text == "My mouse", "");
+                s.ShowReviews(new List<MouseReview>());
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
         }
 
         static void Scores()

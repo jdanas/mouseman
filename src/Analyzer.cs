@@ -8,6 +8,7 @@ namespace MouseMan
     public class RunData
     {
         public string Device = "";
+        public string Name = "";        // what the user calls this mouse, or empty
         public string Label = "";
         public DateTime When = DateTime.Now;
         public double DurationSec;
@@ -27,6 +28,14 @@ namespace MouseMan
     {
         public string Name, Figure, Note;
         public double Grade;
+    }
+
+    /// <summary>The reports sent while the mouse moved at about one speed.</summary>
+    public class Band
+    {
+        public int Counted, OnTime, Lost;
+        public double OnTimePct { get { return Counted == 0 ? 0 : 100.0 * OnTime / (Counted + Lost); } }
+        public void Add(Band b) { Counted += b.Counted; OnTime += b.OnTime; Lost += b.Lost; }
     }
 
     /// <summary>The numbers for one short stretch of a run.</summary>
@@ -64,6 +73,16 @@ namespace MouseMan
         public int Early;               // squeezed in behind another report
         public int Late;                // came after a gap
         public double CleanPct;         // share of the moving time slices with nothing late or missing
+
+        public double LowHz;            // the rate during the slowest 1% of waits
+        public double WorstSecondPct;   // reports on time in the worst second, or NaN when no second was full
+        public double WorstSecondAt;
+        public int MostLost;            // the most reports missing in a row
+        public double FastCountsPerSec; // how fast the quickest movement was
+        /// <summary>How many waits were 0, 0.1, 0.2 ... times the expected one. The last one is 3 times or more.</summary>
+        public int[] Spread = new int[31];
+        /// <summary>The slowest, middle and fastest third of the movement.</summary>
+        public Band[] Speeds = { new Band(), new Band(), new Band() };
 
         // One entry per report: how the wait before it went, and how many reports never came in it.
         public Wait[] Waits = new Wait[0];
@@ -214,6 +233,7 @@ namespace MouseMan
                 r.DriftMs = Percentile(intervals.ConvertAll(d => Math.Abs(d - slot)), 50) / 1000;
             }
             r.Worst = FindWorst(t, r);
+            Describe(run, r, sumMag, side, intervals);
             r.TooSlow = slow > 0.1 * (r.Counted + slow);
             BuildBuckets(run, r, dt, judged);
             int slices = 0, clean = 0;
@@ -228,6 +248,66 @@ namespace MouseMan
             if (r.MovingSec < MinMovingSec && r.Freezes == 0) NotEnough(r);
             else Judge(run, r);
             return r;
+        }
+
+        /// <summary>The figures that don't count towards the score but say what kind of trouble there was.</summary>
+        static void Describe(RunData run, RunResult r, double[] sumMag, int side, List<double> intervals)
+        {
+            double[] t = run.T;
+            int n = t.Length;
+            if (intervals.Count == 0) return;
+
+            var slowest = new List<double>(intervals);
+            slowest.Sort();
+            int few = Math.Max(1, (int)Math.Ceiling(slowest.Count / 100.0));
+            double sum = 0;
+            for (int i = slowest.Count - few; i < slowest.Count; i++) sum += slowest[i];
+            r.LowHz = 1e6 * few / sum;
+
+            // The speed around each report: how far a usual report moves, in blocks of about 40 ms. Movement
+            // divided by time would call every stretch with missing reports slow, and so hide them there.
+            var speed = new double[n];
+            for (int from = 0; from < n; from += 2 * side)
+            {
+                int to = Math.Min(n, from + 2 * side);
+                var block = new double[to - from];
+                for (int i = from; i < to; i++) block[i - from] = sumMag[i + 1] - sumMag[i];
+                Array.Sort(block);
+                int cut = block.Length / 4;
+                double usual = 0;
+                for (int k = cut; k < block.Length - cut; k++) usual += block[k];
+                usual = usual / (block.Length - 2 * cut) * 1e6 / r.SlotUs;
+                for (int i = from; i < to; i++) speed[i] = usual;
+            }
+            var speeds = new List<double>(n);
+            for (int i = 1; i < n; i++)
+            {
+                if (r.Waits[i] < Wait.Early) continue;
+                speeds.Add(speed[i]);
+                r.Spread[(int)Math.Min(30, Math.Round((t[i] - t[i - 1]) / r.SlotUs * 10))]++;
+                r.MostLost = Math.Max(r.MostLost, r.LostBefore[i]);
+            }
+            r.FastCountsPerSec = Percentile(speeds, 99);
+            double low = Percentile(speeds, 100 / 3.0), high = Percentile(speeds, 200 / 3.0);
+
+            var seconds = new Band[Math.Max(1, (int)Math.Ceiling(run.DurationSec))];
+            for (int k = 0; k < seconds.Length; k++) seconds[k] = new Band();
+            for (int i = 1; i < n; i++)
+            {
+                if (r.Waits[i] < Wait.Early) continue;
+                var one = new Band { Counted = 1, OnTime = r.Waits[i] == Wait.OnTime ? 1 : 0, Lost = r.LostBefore[i] };
+                r.Speeds[speed[i] <= low ? 0 : speed[i] <= high ? 1 : 2].Add(one);
+                seconds[Math.Min(seconds.Length - 1, (int)(t[i] / 1e6))].Add(one);
+            }
+            r.WorstSecondPct = double.NaN;
+            for (int k = 0; k < seconds.Length; k++)
+            {
+                // A second in which the hand mostly rested has too few reports to say anything.
+                if (seconds[k].Counted + seconds[k].Lost < 0.5e6 / r.SlotUs) continue;
+                if (seconds[k].OnTimePct >= r.WorstSecondPct) continue;
+                r.WorstSecondPct = seconds[k].OnTimePct;
+                r.WorstSecondAt = k;
+            }
         }
 
         /// <summary>A stretch this long holds that many reports when all is well.</summary>
@@ -449,7 +529,7 @@ namespace MouseMan
             r.Parts.Add(new Part { Name = "Freezes", Figure = Num(r.Freezes), Grade = Grade(r.Freezes, 0, 0.1, 0.5, 1, 4),
                 Note = r.Freezes == 0 ? "It never went silent mid-movement." : "Times it went silent mid-movement." });
             foreach (Part p in r.Parts) if (r.Weakest == null || p.Grade < r.Weakest.Grade) r.Weakest = p;
-            r.Verdict = r.Score >= 9 ? Verdict.Steady : r.Score >= 7 ? Verdict.Good : r.Score >= 4 ? Verdict.Uneven : Verdict.Unreliable;
+            r.Verdict = VerdictFor(r.Score);
 
             string hz = Num(r.RateHz) + " Hz";
             bool wrongRate = run.ExpectedHz > 0 && Math.Abs(r.RateHz - run.ExpectedHz) > 0.1 * run.ExpectedHz;
@@ -489,8 +569,13 @@ namespace MouseMan
                 r.Tips.Add("Nothing here needs fixing. Run it again after changing a port, rate or cable to compare.");
         }
 
+        public static Verdict VerdictFor(double score)
+        {
+            return score >= 9 ? Verdict.Steady : score >= 7 ? Verdict.Good : score >= 4 ? Verdict.Uneven : Verdict.Unreliable;
+        }
+
         /// <summary>Turns a figure into 0 to 10, given the figures that earn a 10, 9, 7, 4 and 0.</summary>
-        static double Grade(double v, params double[] at)
+        public static double Grade(double v, params double[] at)
         {
             double[] marks = { 10, 9, 7, 4, 0 };
             int up = Math.Sign(at[0] - at[4]);

@@ -14,13 +14,18 @@ namespace MouseMan
         public int Bounces;
         public double FastestRepressMs = double.NaN;
         public bool Down;
-        double _released = double.NaN;
+        double _pressed, _released = double.NaN;
+        readonly List<double> _holds = new List<double>();
+
+        /// <summary>How long a click is usually held down, or NaN.</summary>
+        public double TypicalHoldMs { get { return _holds.Count == 0 ? double.NaN : Analyzer.Percentile(_holds, 50); } }
 
         /// <returns>True when this press looks like switch bounce rather than a real click.</returns>
         public bool Press(double ms)
         {
             Presses++;
             Down = true;
+            _pressed = ms;
             if (double.IsNaN(_released)) return false;
             double gap = ms - _released;
             if (double.IsNaN(FastestRepressMs) || gap < FastestRepressMs) FastestRepressMs = gap;
@@ -31,6 +36,7 @@ namespace MouseMan
 
         public void Release(double ms)
         {
+            if (Down) _holds.Add(ms - _pressed);
             Down = false;
             _released = ms;
         }
