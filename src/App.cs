@@ -30,12 +30,13 @@ namespace MouseMan
         }
     }
 
-    public class MainScreen
+    public partial class MainScreen
     {
         public readonly Window Window;
         readonly Store _store;
         readonly Chart _rateChart = new Chart(), _gapChart = new Chart();
         readonly ReportChart _lookChart = new ReportChart();
+        readonly SpreadChart _spreadChart = new SpreadChart();
         RunData _run;                   // the run on the page
         RunResult _result;
         Moment _look;                   // the stretch in the closer look
@@ -52,6 +53,7 @@ namespace MouseMan
         class Live { public int Count; public long First, Last; }
         readonly Dictionary<IntPtr, Live> _seen = new Dictionary<IntPtr, Live>();
         IntPtr _liveDevice = new IntPtr(-1);
+        string _liveName;
         int _ticks;
 
         // Buttons and wheel steps. The letters are the parts of the mouse picture in Pixels.txt.
@@ -61,6 +63,10 @@ namespace MouseMan
         ButtonStats[] _buttons;
         MouseKeys _keys;
         WheelStats _wheel;
+        string _buttonsOf, _wheelOf;    // the mouse they were counted on, or null while there is nothing
+        CheckRecord _buttonsSaved, _wheelSaved;
+        readonly Dictionary<string, string> _names = new Dictionary<string, string>();  // what was typed as name for each mouse
+        List<SavedRun> _runs = new List<SavedRun>();
         Verdict? _polling;
         bool _dirty;
         int _wheelLit;                  // refreshes left to keep the wheel lit after a step
@@ -77,6 +83,8 @@ namespace MouseMan
             Get<Border>("RateChart").Child = _rateChart;
             Get<Border>("GapChart").Child = _gapChart;
             Get<Border>("LookChart").Child = _lookChart;
+            Get<Border>("SpreadChart").Child = _spreadChart;
+            SetUpReview();
             foreach (Chart c in new[] { _rateChart, _gapChart })
                 c.Picked += (from, to) =>
                 {
@@ -93,6 +101,13 @@ namespace MouseMan
 
             Get<RadioButton>("TabCheckup").Checked += delegate { ShowPage("PageCheckup"); };
             Get<RadioButton>("TabHistory").Checked += delegate { RefreshHistory(); ShowPage("PageHistory"); };
+            Get<RadioButton>("TabReview").Checked += delegate { ShowPage("PageReview"); RefreshReview(); };
+            Get<Button>("Next3").Click += delegate { Get<RadioButton>("TabReview").IsChecked = true; };
+            Get<TextBox>("MouseName").TextChanged += delegate
+            {
+                if (_liveName != null) _names[_liveName] = Get<TextBox>("MouseName").Text.Trim();
+            };
+            Window.Closing += delegate { SaveChecks(); };
             for (int i = 1; i <= 3; i++)
             {
                 int step = i;
@@ -104,7 +119,7 @@ namespace MouseMan
             Get<PixelBox>("PadWheel").PreviewMouseWheel += (o, e) => e.Handled = true;
             Get<Button>("Start").Click += delegate { StartTest(); };
             Get<Button>("ResetButtons").Click += delegate { ResetButtons(); RefreshSteps(); };
-            Get<Button>("ResetWheel").Click += delegate { _wheel = new WheelStats(); RefreshSteps(); };
+            Get<Button>("ResetWheel").Click += delegate { ResetWheel(); RefreshSteps(); };
             Get<Button>("OpenFolder").Click += delegate
             {
                 Directory.CreateDirectory(_store.Folder);
@@ -114,7 +129,7 @@ namespace MouseMan
             runs.PreviewMouseLeftButtonUp += delegate { OpenSelected(); };
             runs.KeyDown += (o, e) => { if (e.Key == Key.Enter) OpenSelected(); };
 
-            _wheel = new WheelStats();
+            ResetWheel();
             ResetButtons();
             RefreshSteps();
             RefreshHistory();
@@ -171,7 +186,8 @@ namespace MouseMan
 
         public void ShowPage(string page)
         {
-            foreach (string p in new[] { "PageCheckup", "PageHistory" })
+            SaveChecks();
+            foreach (string p in new[] { "PageCheckup", "PageReview", "PageHistory" })
                 Get<FrameworkElement>(p).Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -183,6 +199,7 @@ namespace MouseMan
 
         public void ShowStep(int step)
         {
+            SaveChecks();
             for (int i = 1; i <= 3; i++)
                 Get<FrameworkElement>("Body" + i).Visibility = i == step ? Visibility.Visible : Visibility.Collapsed;
             RefreshSteps();
@@ -223,10 +240,24 @@ namespace MouseMan
                 if (best != _liveDevice)
                 {
                     _liveDevice = best;
-                    Get<TextBlock>("LiveDevice").Text = RawInput.DeviceName(best);
+                    string name = RawInput.DeviceName(best);
+                    Get<TextBlock>("LiveDevice").Text = name;
+                    _liveName = null;           // filling in the name is not typing it
+                    Get<TextBox>("MouseName").Text = NameFor(name);
+                    Get<FrameworkElement>("NameBox").Visibility = Visibility.Visible;
+                    _liveName = name;
                 }
             }
             _seen.Clear();
+        }
+
+        /// <summary>What the user calls this mouse: as typed now, or else as saved last time.</summary>
+        string NameFor(string device)
+        {
+            string typed;
+            if (_names.TryGetValue(device, out typed)) return typed;
+            SavedRun named = _runs.Find(r => r.Device == device && r.Name != "");
+            return named == null ? "" : named.Name;
         }
 
         // ---- polling test ----
@@ -261,6 +292,7 @@ namespace MouseMan
 
             run.ExpectedHz = _expected;
             run.Label = Get<TextBox>("RunLabel").Text.Trim();
+            run.Name = NameFor(run.Device);
             RunResult r = Analyzer.Analyze(run);
             ShowResult(run, r);
             if (r.Verdict == Verdict.NotEnough) return;     // nothing worth keeping
@@ -293,7 +325,7 @@ namespace MouseMan
             RefreshSteps();
             Get<PixelText>("Headline").Text = r.Headline;
             Get<TextBlock>("Detail").Text = r.Detail;
-            Get<TextBlock>("RunInfo").Text = run.Device + ", " + run.When.ToString("d MMM yyyy, HH:mm")
+            Get<TextBlock>("RunInfo").Text = (run.Name == "" ? run.Device : run.Name) + ", " + run.When.ToString("d MMM yyyy, HH:mm")
                 + (run.Label == "" ? "" : ", " + run.Label);
 
             var tips = Get<StackPanel>("Tips");
@@ -390,29 +422,32 @@ namespace MouseMan
 
             var parts = Get<Panel>("Parts");
             parts.Children.Clear();
-            foreach (Part p in r.Parts)
+            foreach (Part p in r.Parts) PartRow(parts, p, p == r.Weakest && r.Score < 10);
+        }
+
+        /// <summary>A graded part with its bar. Without a figure it was not tested, so it gets no grade.</summary>
+        void PartRow(Panel into, Part p, bool bold)
+        {
+            var row = new Grid { MinHeight = 52 };
+            foreach (double w in new[] { 0.0, 140, 86, 60 })
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+            var name = new StackPanel { Margin = new Thickness(0, 4, 16, 4) };
+            name.Children.Add(new TextBlock { Text = p.Name, FontWeight = bold ? FontWeights.Bold : FontWeights.Normal });
+            name.Children.Add(new TextBlock { Text = p.Note, Style = (Style)Window.FindResource("Note") });
+            var cells = new FrameworkElement[]
             {
-                var row = new Grid { MinHeight = 52 };
-                foreach (double w in new[] { 0.0, 140, 76, 60 })
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
-                var name = new StackPanel { Margin = new Thickness(0, 4, 16, 4) };
-                name.Children.Add(new TextBlock { Text = p.Name, FontWeight = p == r.Weakest && r.Score < 10 ? FontWeights.Bold : FontWeights.Normal });
-                name.Children.Add(new TextBlock { Text = p.Note, Style = (Style)Window.FindResource("Note") });
-                var cells = new FrameworkElement[]
-                {
-                    name,
-                    new PixelBar { Value = p.Grade / 10 },
-                    new TextBlock { Text = p.Figure, Style = (Style)Window.FindResource("Note"), HorizontalAlignment = HorizontalAlignment.Right },
-                    new PixelText { Text = Analyzer.Ten(p.Grade), Size = 2, HorizontalAlignment = HorizontalAlignment.Right }
-                };
-                for (int i = 0; i < cells.Length; i++)
-                {
-                    cells[i].VerticalAlignment = VerticalAlignment.Center;
-                    Grid.SetColumn(cells[i], i);
-                    row.Children.Add(cells[i]);
-                }
-                parts.Children.Add(row);
+                name,
+                new PixelBar { Value = p.Grade / 10 },
+                new TextBlock { Text = p.Figure, Style = (Style)Window.FindResource("Note"), HorizontalAlignment = HorizontalAlignment.Right },
+                new PixelText { Text = p.Figure == "" ? "-" : Analyzer.Ten(p.Grade), Size = 2, HorizontalAlignment = HorizontalAlignment.Right }
+            };
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i].VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(cells[i], i);
+                row.Children.Add(cells[i]);
             }
+            into.Children.Add(row);
         }
 
         void ShowReliability(RunResult r)
@@ -433,6 +468,15 @@ namespace MouseMan
             Row(waits, "Longest", "at " + Sec(r.LongestAtSec, 2), Ms(r.LongestGapMs));
             Row(waits, "Drift", "how far a wait usually is from the expected " + Ms(r.SlotUs / 1000), Ms(r.DriftMs));
             Row(waits, "Clean time", "parts of the test with nothing late or missing", Analyzer.Pct(r.CleanPct));
+            Row(waits, "1% low", "the rate during the slowest 1% of waits", Analyzer.Num(r.LowHz) + " Hz");
+            if (!double.IsNaN(r.WorstSecondPct))
+                Row(waits, "Worst second", "on time from " + Sec(r.WorstSecondAt, 0) + " to " + Sec(r.WorstSecondAt + 1, 0), Analyzer.Pct(r.WorstSecondPct));
+            Row(waits, "Missing in a row", r.MostLost == 0 ? "nothing went missing" : "the most at once", Analyzer.Num(r.MostLost));
+            Row(waits, "Top speed", "how fast you moved it, in counts per second", Analyzer.Num(r.FastCountsPerSec));
+
+            _spreadChart.Show(Reviewer.SpreadPct(new List<RunResult> { r }), r.SlotUs / 1000);
+            Get<TextBlock>("SpreadNote").Text = "One narrow peak at " + Ms(r.SlotUs / 1000) + " is a regular mouse. A second peak at " + Ms(2 * r.SlotUs / 1000) + " means it skips single reports.";
+            SpeedRows(Get<Panel>("Speeds"), r.Speeds);
         }
 
         void ShareRow(Panel into, string label, int count, int all)
@@ -539,8 +583,66 @@ namespace MouseMan
 
         // ---- buttons, wheel and progress ----
 
+        void ResetWheel()
+        {
+            SaveChecks();
+            _wheel = new WheelStats();
+            _wheelOf = null;
+            _wheelSaved = null;
+        }
+
+        /// <summary>
+        /// Keeps the button and wheel counts for the review, once a check is complete or found a fault.
+        /// Runs whenever the user moves on. A check that went on after it was saved replaces its own file.
+        /// </summary>
+        public void SaveChecks()
+        {
+            if (_buttonsOf != null)
+            {
+                int wanted = 0;
+                bool fault = false;
+                var lines = new List<CheckLine>();
+                for (int i = 0; i < 5; i++)
+                {
+                    ButtonStats b = _buttons[i];
+                    if (i < 3) wanted += Math.Min(b.Presses, ClicksWanted);
+                    fault |= b.Bounces > 0;
+                    if (b.Presses > 0) lines.Add(new CheckLine { Part = ButtonNames[i], Count = b.Presses, Faults = b.Bounces, HoldMs = b.TypicalHoldMs });
+                }
+                if (fault || wanted == 3 * ClicksWanted) _buttonsSaved = SaveCheck(_buttonsSaved, "buttons", _buttonsOf, lines);
+            }
+            if (_wheelOf != null)
+            {
+                bool done = _wheel.Up >= StepsWanted && _wheel.Down >= StepsWanted;
+                var line = new CheckLine { Part = "Wheel", Count = _wheel.Up + _wheel.Down, Faults = _wheel.Jumps };
+                if (done || _wheel.Jumps > 0) _wheelSaved = SaveCheck(_wheelSaved, "wheel", _wheelOf, new List<CheckLine> { line });
+            }
+        }
+
+        CheckRecord SaveCheck(CheckRecord saved, string kind, string device, List<CheckLine> lines)
+        {
+            int count = 0, before = 0;
+            foreach (CheckLine l in lines) count += l.Count;
+            if (saved != null) foreach (CheckLine l in saved.Lines) before += l.Count;
+            if (count == before) return saved;
+            CheckRecord c = saved ?? new CheckRecord { Kind = kind, Device = device };
+            c.Name = NameFor(device);
+            c.Lines = lines;
+            try { _store.SaveCheck(c); }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+                Say("The " + kind + " check could not be saved: " + e.Message);
+                return saved;
+            }
+            return c;
+        }
+
         void ResetButtons()
         {
+            SaveChecks();
+            _buttonsOf = null;
+            _buttonsSaved = null;
             _buttons = new ButtonStats[5];
             for (int i = 0; i < 5; i++) _buttons[i] = new ButtonStats();
             _keys = new MouseKeys();
@@ -559,10 +661,26 @@ namespace MouseMan
             _dirty = true;
         }
 
-        void OnButtons(RawMouse m, double ms)
+        public void OnButtons(RawMouse m, double ms)
         {
             // Not over the box while it is hidden, so these also tell which step is open.
             bool clicks = Get<PixelBox>("PadButtons").IsMouseOver, scrolls = Get<PixelBox>("PadWheel").IsMouseOver;
+            Count(RawInput.DeviceName(m.Device), m, ms, clicks, scrolls);
+        }
+
+        /// <summary>Counts what one report says about the buttons and the wheel. Another mouse starts a new count.</summary>
+        public void Count(string device, RawMouse m, double ms, bool clicks, bool scrolls)
+        {
+            if (clicks && (m.ButtonFlags & 0x155) != 0 && _buttonsOf != device)
+            {
+                if (_buttonsOf != null) ResetButtons();
+                _buttonsOf = device;
+            }
+            if (scrolls && (m.ButtonFlags & 0x400) != 0 && _wheelOf != device)
+            {
+                if (_wheelOf != null) ResetWheel();
+                _wheelOf = device;
+            }
             for (int i = 0; i < 5; i++)
             {
                 // Each button has a "pressed" bit followed by a "released" bit.
@@ -710,6 +828,7 @@ namespace MouseMan
             List<SavedRun> runs;
             try { runs = _store.List(); }
             catch (UnauthorizedAccessException) { runs = new List<SavedRun>(); }
+            _runs = runs;
             Get<ListView>("Runs").ItemsSource = runs;
             Get<ListView>("Runs").Visibility = runs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("HistoryEmpty").Visibility = runs.Count > 0 ? Visibility.Collapsed : Visibility.Visible;

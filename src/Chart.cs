@@ -332,4 +332,92 @@ namespace MouseMan
             InvalidateVisual();
         }
     }
+
+    /// <summary>How often each length of wait came up: one narrow peak is a regular mouse.</summary>
+    public class SpreadChart : ChartBase
+    {
+        double[] _pct = new double[0];
+        double _slotMs;
+        int _hover = -1;
+
+        /// <param name="pct">The share of waits that were 0, 0.1, 0.2 ... times the expected one.</param>
+        public void Show(double[] pct, double slotMs)
+        {
+            _pct = pct;
+            _slotMs = slotMs;
+            _hover = -1;
+            InvalidateVisual();
+        }
+
+        static string Percent(double v) { return v.ToString("0.#", CultureInfo.InvariantCulture) + "%"; }
+        string Ms(double beats) { return (beats * _slotMs).ToString("0.###", CultureInfo.InvariantCulture) + " ms"; }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double w = ActualWidth, h = ActualHeight;
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+            if (_pct.Length == 0 || w < 150 || h < 60) return;
+
+            double top = 1, step = PlotWidth / _pct.Length;
+            foreach (double v in _pct) top = Math.Max(top, v);
+            Func<double, double> y = Scale(dc, top, Percent);
+            for (int k = 0; k < _pct.Length; k++)
+            {
+                double x = Math.Round(Left + k * step) + 1, width = Math.Max(2, Math.Round(step) - 2);
+                if (k % 10 == 0) TimeLabel(dc, Ms(k / 10.0) + (k == _pct.Length - 1 ? "+" : ""), x + width / 2);
+                if (_pct[k] <= 0) continue;
+                double by = Math.Min(y(_pct[k]), y(0) - 2);     // the rarest waits still show
+                dc.DrawRectangle(k == _hover ? Pixel.Ink : Pixel.Mid, null, new Rect(x, by, width, y(0) - by));
+            }
+            if (_hover < 0) return;
+            bool last = _hover == _pct.Length - 1;
+            Tip(dc, Left + (_hover + 0.5) * step, _pct[_hover] > 0 && _pct[_hover] < 0.01 ? "<0.01%" : _pct[_hover].ToString("0.##", CultureInfo.InvariantCulture) + "% of waits",
+                last ? Ms(2.95) + " or longer" : Ms(Math.Max(0, _hover - 0.5) / 10) + " to " + Ms((_hover + 0.5) / 10));
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (_pct.Length == 0) return;
+            int i = Math.Max(0, Math.Min(_pct.Length - 1, (int)((e.GetPosition(this).X - Left) / PlotWidth * _pct.Length)));
+            if (i != _hover) { _hover = i; InvalidateVisual(); }
+        }
+
+        protected override void OnMouseLeave(MouseEventArgs e)
+        {
+            _hover = -1;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>The score of each test as a block on a line from 0 to 10. The tall mark is the middle one.</summary>
+    public class ScoreStrip : FrameworkElement
+    {
+        readonly double[] _scores;
+        readonly double _middle;
+
+        public ScoreStrip(double[] scores, double middle)
+        {
+            _scores = scores;
+            _middle = middle;
+            Height = 24;
+            RenderOptions.SetEdgeMode(this, EdgeMode.Aliased);
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double u = Pixel.Snap(this, 2), w = ActualWidth - 4 * u, line = Math.Round(ActualHeight / 2 / u) * u;
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
+            if (w <= 0) return;
+            Func<double, double> x = v => Math.Round((2 * u + w * v / 10) / u) * u;
+            dc.DrawRectangle(Pixel.Rule, null, new Rect(x(0), line, x(10) - x(0), u));
+            foreach (double limit in new[] { 0.0, 4, 7, 9, 10 })       // where one verdict turns into the next
+                dc.DrawRectangle(Pixel.Rule, null, new Rect(x(limit), line - 2 * u, u, 5 * u));
+            foreach (double s in _scores)
+            {
+                dc.DrawRectangle(Pixel.Surface, null, new Rect(x(s) - 2 * u, line - 2 * u, 5 * u, 5 * u));
+                dc.DrawRectangle(Pixel.Mid, null, new Rect(x(s) - u, line - u, 3 * u, 3 * u));
+            }
+            dc.DrawRectangle(Pixel.Ink, null, new Rect(x(_middle), line - 5 * u, u, 11 * u));
+        }
+    }
 }

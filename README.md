@@ -29,14 +29,31 @@ It builds with the C# compiler that is part of Windows 10 and 11, so there is no
 
 The checkup has three steps, and a side column shows your live polling rate and progress.
 
-- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came.
+- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came. Further down: how the waits are spread, the rate during the slowest 1% of waits, the worst second, and whether the mouse keeps up when you move it fast.
 - **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
 - **Wheel**: finds steps that go against the direction you scroll.
+- **Review**: everything measured on one mouse, in one place. See below.
 - **History**: every polling test is saved in `Documents\MouseMan`, as a CSV with every report and a PNG picture of the charts. Both are named after the time of the test and the mouse. The list shows each score side by side, so you can compare mice. Click a test to open it again.
 
 It needs no admin rights, never goes online, and changes no settings.
 
 ![The buttons step, with example data](docs/buttons.png)
+
+## Reviewing a mouse
+
+![The review page, with example data](docs/review.png)
+
+One test can be lucky or unlucky, so the **Review** page puts all saved tests of a mouse together:
+
+- **Overall score**: the lowest of polling, buttons and wheel. A part you haven't tested doesn't count.
+- **Certainty**: how many tests the score rests on and how far apart they are. Three tests is fair, five is solid.
+- **Rate by rate**: how the mouse does at each polling rate you tested, and which one suits it best.
+- **In short**: the main findings in plain sentences, ready to quote.
+- **Your mice**: a table to compare them, once you have tested more than one.
+
+**Save as picture** and **Copy as text** (Markdown) put the review into an article or a forum post.
+
+Button and wheel checks are saved when you finish them, or as soon as they find a fault. Mice are told apart by the name they give Windows. If two mice share a receiver, type your own name for each in the side column.
 
 ## How a result is judged
 
@@ -58,6 +75,13 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - **Late or missing**: if the reports after a gap are squeezed together and the count works out, they were late. Otherwise they are missing.
 - **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after. Lifting the mouse looks the same.
 
+In a review:
+
+- **Polling** is the middle (median) score of the tests at the best rate. That is the fastest rate within half a point of the top score. Rates with at least three tests go first.
+- **Buttons and wheel** are scored by their share of faults: 9 at 0.2%, 7 at 1%, 4 at 3% and 0 from 10%.
+- **Real fault rate** is the exact one-sided 95% limit. No false clicks in 30 still allows for almost 10%, so more clicks say more.
+- **1% low** is the rate during the slowest 1% of waits, like the 1% low of a game's frame rate.
+
 ## Limits
 
 - It measures when reports reach Windows. It can't see inside the mouse, and it doesn't measure click-to-screen delay.
@@ -70,10 +94,11 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - `src/Analyzer.cs`: works out the rate, faults and verdict
 - `src/SwitchTester.cs`: false clicks, wheel jumps, and buttons that send keys
 - `src/RawInput.cs`: talks to Windows, looks up mouse names
-- `src/Store.cs`: saved runs
-- `src/App.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
+- `src/Store.cs`: saved runs and checks
+- `src/Review.cs`: puts all tests of a mouse together
+- `src/App.cs`, `src/ReviewPage.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
 - `src/Pixel.cs`, `src/Pixels.txt`: the pixel lettering, pictures and panels. Edit `Pixels.txt` to change a letter or picture
-- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, `--render <folder> <run.csv>` draws a saved run, `--icon src/app.ico` redraws the program icon, and `--poster docs/poster.png` redraws the poster
+- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, `--render <folder> <run.csv>` draws a saved run, `--review <folder> <folder with runs>` draws the review of saved runs, `--icon src/app.ico` redraws the program icon, and `--poster docs/poster.png` redraws the poster
 
 ## Look
 

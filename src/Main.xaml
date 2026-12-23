@@ -80,6 +80,30 @@
       </Setter>
     </Style>
 
+    <!-- A line of a table that can be picked: the open one is lit -->
+    <Style x:Key="RowOption" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{x:Static p:Pixel.Ink}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <p:PixelBox x:Name="Box" Corner="Small" Fill="{x:Static p:Pixel.Page}" Padding="10,0" Margin="-10,0">
+              <ContentPresenter/>
+            </p:PixelBox>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Fill" Value="{x:Static p:Pixel.Surface}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Fill" Value="{x:Static p:Pixel.Ink}"/>
+                <Setter Property="Foreground" Value="{x:Static p:Pixel.Page}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- Buttons stand on a ledge and drop onto it when pressed -->
     <Style x:Key="Main" TargetType="Button">
       <Setter Property="Foreground" Value="{x:Static p:Pixel.Page}"/>
@@ -221,6 +245,7 @@
         <p:Sprite Picture="logo" Size="2" VerticalAlignment="Center" Margin="0,0,14,0"/>
         <p:PixelText Text="MouseMan" Size="3" VerticalAlignment="Center" Margin="0,0,40,0"/>
         <RadioButton x:Name="TabCheckup" GroupName="Tab" Style="{StaticResource Nav}" IsChecked="True">Checkup</RadioButton>
+        <RadioButton x:Name="TabReview" GroupName="Tab" Style="{StaticResource Nav}">Review</RadioButton>
         <RadioButton x:Name="TabHistory" GroupName="Tab" Style="{StaticResource Nav}">History</RadioButton>
       </StackPanel>
       <Rectangle Height="2" VerticalAlignment="Bottom" Fill="{x:Static p:Pixel.Rule}" Panel.ZIndex="-1"/>
@@ -345,6 +370,16 @@
                         </p:PixelBox>
                         <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
                           <StackPanel>
+                            <TextBlock Text="How the waits are spread" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="SpreadNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                            <Border x:Name="SpreadChart" Height="150"/>
+                            <TextBlock Text="Slow and fast movement" FontWeight="SemiBold" Margin="0,16,0,0"/>
+                            <TextBlock Text="The share of reports on time. A mouse that moves slowly has less to send, so the slowest third says the least about it." Style="{StaticResource Note}" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="Speeds"/>
+                          </StackPanel>
+                        </p:PixelBox>
+                        <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                          <StackPanel>
                             <TextBlock Text="Where the reports went" FontWeight="SemiBold"/>
                             <TextBlock Text="Every report that was due in the whole test." Style="{StaticResource Note}" Margin="0,0,0,6"/>
                             <StackPanel x:Name="Shares"/>
@@ -406,7 +441,10 @@
                     </p:PixelBox>
                     <TextBlock x:Name="WheelVerdict" Style="{StaticResource Body}" FontWeight="SemiBold" FontSize="17" Margin="0,18,0,0"/>
                     <TextBlock x:Name="WheelDetail" Style="{StaticResource Body}" Margin="0,2,0,0"/>
-                    <Button x:Name="ResetWheel" Style="{StaticResource Plain}" Content="Start over" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                      <Button x:Name="Next3" Style="{StaticResource Plain}" Content="See the review" Margin="0,0,10,0"/>
+                      <Button x:Name="ResetWheel" Style="{StaticResource Plain}" Content="Start over"/>
+                    </StackPanel>
                   </StackPanel>
                 </StackPanel>
               </Grid>
@@ -421,6 +459,13 @@
               <TextBlock Text="Your mouse, right now" FontWeight="SemiBold"/>
               <p:PixelText x:Name="LiveRate" Text="- Hz" Size="4" HorizontalAlignment="Left" Margin="0,16,0,14"/>
               <TextBlock x:Name="LiveDevice" Text="Move your mouse" Style="{StaticResource Note}"/>
+              <StackPanel x:Name="NameBox" Margin="0,14,0,0" Visibility="Collapsed">
+                <TextBlock Text="Your name for it (optional)" FontSize="14" Margin="0,0,0,6"/>
+                <p:PixelBox Corner="Small" Stroke="{x:Static p:Pixel.Rule}" Padding="8,5">
+                  <TextBox x:Name="MouseName" MaxLength="40" Background="Transparent" BorderThickness="0" Foreground="{x:Static p:Pixel.Ink}"
+                           CaretBrush="{x:Static p:Pixel.Ink}" ToolTip="The review groups tests by this name. Use it when two mice share a receiver." AutomationProperties.Name="Your name for this mouse"/>
+                </p:PixelBox>
+              </StackPanel>
             </StackPanel>
           </p:PixelBox>
           <p:PixelBox Style="{StaticResource Panel}" Margin="0,16,0,0">
@@ -438,6 +483,120 @@
         </StackPanel>
       </Grid>
 
+      <!-- Review -->
+      <ScrollViewer x:Name="PageReview" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="28,24,16,24">
+        <StackPanel>
+          <p:PixelBox x:Name="ReviewEmptyBox" Style="{StaticResource Panel}">
+            <TextBlock x:Name="ReviewEmpty" Style="{StaticResource Body}"/>
+          </p:PixelBox>
+          <StackPanel x:Name="ReviewBody" Visibility="Collapsed">
+            <p:PixelBox x:Name="MiceBox" Style="{StaticResource Panel}" Padding="24,20" Margin="0,0,0,16">
+              <StackPanel>
+                <p:PixelText Text="Your mice" Size="3" HorizontalAlignment="Left" Margin="0,4,0,14"/>
+                <StackPanel x:Name="Mice"/>
+              </StackPanel>
+            </p:PixelBox>
+
+            <p:PixelBox x:Name="ReviewCard" Style="{StaticResource Panel}" Padding="24">
+              <StackPanel>
+                <TextBlock x:Name="ReviewName" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="ReviewBasis" Style="{StaticResource Note}" Margin="0,2,0,16"/>
+
+                <p:PixelBox Style="{StaticResource Inset}">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid VerticalAlignment="Center">
+                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <Grid HorizontalAlignment="Center">
+                          <p:PixelGauge x:Name="ReviewDial"/>
+                          <StackPanel VerticalAlignment="Center">
+                            <p:PixelText x:Name="ReviewScore" Size="4" HorizontalAlignment="Center"/>
+                            <TextBlock Text="out of 10" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Overall" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="ReviewScoreNote" Style="{StaticResource Note}" TextAlignment="Center"/>
+                      </StackPanel>
+                      <p:Sprite x:Name="ReviewFace" Grid.Column="1" Picture="face-steady" Size="3" VerticalAlignment="Center" Margin="4,0,4,32"/>
+                      <StackPanel Grid.Column="2">
+                        <Grid HorizontalAlignment="Center">
+                          <p:PixelGauge x:Name="TrustDial"/>
+                          <StackPanel VerticalAlignment="Center">
+                            <p:PixelText x:Name="TrustFigure" Size="4" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TrustUnit" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Certainty" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TrustNote" Style="{StaticResource Note}" TextAlignment="Center"/>
+                      </StackPanel>
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
+                      <StackPanel x:Name="ReviewParts"/>
+                      <TextBlock Text="Overall is the lowest of the parts that were tested." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                  </Grid>
+                </p:PixelBox>
+
+                <StackPanel x:Name="ReviewFindingsBox" Margin="0,20,0,0">
+                  <TextBlock Text="In short" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,6"/>
+                  <StackPanel x:Name="ReviewFindings"/>
+                </StackPanel>
+
+                <StackPanel x:Name="ReviewPolling">
+                  <p:PixelBox Style="{StaticResource Inset}" Margin="0,14,0,0">
+                    <StackPanel>
+                      <TextBlock Text="Polling, rate by rate" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                      <StackPanel x:Name="ReviewRates"/>
+                      <TextBlock Text="Each block is a test, the tall mark is the middle one. The small marks at 4, 7 and 9 are where a result turns from unreliable to uneven, good and steady. 1% low is the rate during the slowest 1% of waits." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                  </p:PixelBox>
+                  <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <p:PixelBox Style="{StaticResource Inset}">
+                      <StackPanel>
+                        <TextBlock Text="How the waits are spread" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ReviewSpreadNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                        <Border x:Name="ReviewSpread" Height="150"/>
+                      </StackPanel>
+                    </p:PixelBox>
+                    <p:PixelBox Grid.Column="2" Style="{StaticResource Inset}">
+                      <StackPanel>
+                        <TextBlock Text="Slow and fast movement" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ReviewSpeedsNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                        <StackPanel x:Name="ReviewSpeeds"/>
+                        <TextBlock x:Name="ReviewSecond" Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                      </StackPanel>
+                    </p:PixelBox>
+                  </Grid>
+                </StackPanel>
+
+                <p:PixelBox x:Name="ReviewChecks" Style="{StaticResource Inset}" Margin="0,12,0,0">
+                  <StackPanel>
+                    <TextBlock Text="Buttons and wheel" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <StackPanel x:Name="ReviewFaults"/>
+                    <TextBlock Text="With 95% certainty, the real fault rate is below this. More clicks bring the limit down." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </p:PixelBox>
+                <TextBlock Text="Measured with MouseMan: how regularly reports reach Windows, not the delay from a click to the screen." Style="{StaticResource Note}" Margin="0,16,0,0"/>
+              </StackPanel>
+            </p:PixelBox>
+
+            <p:PixelBox x:Name="ReviewToDoBox" Style="{StaticResource Panel}" Padding="24,20" Margin="0,16,0,0">
+              <StackPanel>
+                <TextBlock Text="To be more certain" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,6"/>
+                <StackPanel x:Name="ReviewToDo"/>
+              </StackPanel>
+            </p:PixelBox>
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+              <Button x:Name="SaveReview" Style="{StaticResource Plain}" Content="Save as picture" Margin="0,0,10,0"/>
+              <Button x:Name="CopyReview" Style="{StaticResource Plain}" Content="Copy as text"/>
+              <TextBlock x:Name="ReviewSaid" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
       <!-- History -->
       <DockPanel x:Name="PageHistory" Visibility="Collapsed" Margin="28,24">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
@@ -454,7 +613,7 @@
                   <GridView AllowsColumnReorder="False">
                     <GridViewColumn Header="Score" Width="60" DisplayMemberBinding="{Binding Score}"/>
                     <GridViewColumn Header="When" Width="150" DisplayMemberBinding="{Binding WhenText}"/>
-                    <GridViewColumn Header="Mouse" Width="190" DisplayMemberBinding="{Binding Device}"/>
+                    <GridViewColumn Header="Mouse" Width="190" DisplayMemberBinding="{Binding Mouse}"/>
                     <GridViewColumn Header="Note" Width="110" DisplayMemberBinding="{Binding Label}"/>
                     <GridViewColumn Header="Rate" Width="85" DisplayMemberBinding="{Binding Rate}"/>
                     <GridViewColumn Header="Arrived" Width="75" DisplayMemberBinding="{Binding Delivered}"/>
