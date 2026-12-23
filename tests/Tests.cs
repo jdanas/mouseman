@@ -267,6 +267,17 @@ namespace MouseMan
                 Check("history lists the run and skips other files", list.Count == 1 && list[0].Device == run.Device && list[0].Label == "front port" && list[0].Rate == "1,000 Hz", list.Count.ToString());
                 RunResult again = Analyzer.Analyze(Store.Load(path));
                 Check("a reopened run gives the same result", Show(again) == Show(r), Show(again));
+
+                var m = new MainScreen(store);
+                m.ShowResult(run, r);
+                string picture = Path.ChangeExtension(path, ".png");
+                m.SaveCharts(picture);
+                System.Windows.Media.Imaging.BitmapFrame png;
+                using (var f = File.OpenRead(picture))
+                    png = System.Windows.Media.Imaging.BitmapFrame.Create(f, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                // Three charts of 150, 150 and 170 high and what is written around them, at double size.
+                Check("the charts are saved as a picture", png.PixelWidth == 1520 && png.PixelHeight > 2 * 470, png.PixelWidth + " x " + png.PixelHeight);
+                Check("the history does not list the picture", store.List().Count == 1, store.List().Count.ToString());
             }
             finally
             {

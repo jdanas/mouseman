@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -263,11 +264,17 @@ namespace MouseMan
             RunResult r = Analyzer.Analyze(run);
             ShowResult(run, r);
             if (r.Verdict == Verdict.NotEnough) return;     // nothing worth keeping
-            try { _store.Save(run, r); }
+            string what = "result";
+            try
+            {
+                string path = _store.Save(run, r);
+                what = "picture of the charts";
+                SaveCharts(Path.ChangeExtension(path, ".png"));
+            }
             catch (Exception e)
             {
                 if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                Say("The result could not be saved: " + e.Message);
+                Say("The " + what + " could not be saved: " + e.Message);
             }
             RefreshHistory();
         }
@@ -301,8 +308,7 @@ namespace MouseMan
 
             ShowDials(run, r);
 
-            _rateChart.Show(r.BucketRate, r.BucketSec, r.RateHz, "Expected " + Analyzer.Num(r.RateHz) + " Hz", v => Analyzer.Num(v) + " Hz");
-            _gapChart.Show(r.BucketMaxGapMs, r.BucketSec, r.SlotUs / 1000, "Expected " + Ms(r.SlotUs / 1000), Ms);
+            ShowGraphs(_rateChart, _gapChart, r);
 
             _run = run;
             _result = r;
@@ -311,6 +317,62 @@ namespace MouseMan
             // Start at the worst moment: that is the one worth explaining.
             double at = r.Worst.Count > 0 ? MiddleOfWait(r.Worst[0]) : run.DurationSec / 2;
             LookAt(at, at);
+        }
+
+        static void ShowGraphs(Chart rate, Chart gap, RunResult r)
+        {
+            rate.Show(r.BucketRate, r.BucketSec, r.RateHz, "Expected " + Analyzer.Num(r.RateHz) + " Hz", v => Analyzer.Num(v) + " Hz");
+            gap.Show(r.BucketMaxGapMs, r.BucketSec, r.SlotUs / 1000, "Expected " + Ms(r.SlotUs / 1000), Ms);
+        }
+
+        /// <summary>
+        /// Saves every chart of the result on the page as one PNG. They are drawn afresh, so the picture is
+        /// the same whatever the size of the window, how far it is scrolled, or the scaling of the screen.
+        /// </summary>
+        public void SaveCharts(string path)
+        {
+            const double width = 760, scale = 2;
+            Chart rate = new Chart(), gap = new Chart();
+            var look = new ReportChart();
+            ShowGraphs(rate, gap, _result);
+            rate.Mark(_look.FromSec, _look.ToSec);
+            gap.Mark(_look.FromSec, _look.ToSec);
+            look.Show(_run, _result, _look.FromSec, _look.ToSec);
+
+            var sheet = new StackPanel { Margin = new Thickness(24) };
+            sheet.Children.Add(new PixelText { Text = _result.Headline, Size = 3, HorizontalAlignment = HorizontalAlignment.Left });
+            sheet.Children.Add(new TextBlock { Text = Get<TextBlock>("Detail").Text, Style = (Style)Window.FindResource("Body"), Margin = new Thickness(0, 16, 0, 0) });
+            sheet.Children.Add(new TextBlock { Text = Get<TextBlock>("RunInfo").Text, Style = (Style)Window.FindResource("Note"), Margin = new Thickness(0, 2, 0, 4) });
+            AddChart(sheet, rate, 150, "Reports per second", "A steady mouse stays on the dashed line. Gaps are moments you were not moving.");
+            AddChart(sheet, gap, 150, "Longest wait between two reports", "Spikes are the moments a report came late or not at all.");
+            AddChart(sheet, look, 170, "Closer look: " + Get<TextBlock>("LookWhen").Text,
+                "The stretch marked in the graphs above. Each bar is one report, as tall as the wait before it. Bright bars came late. Hollow squares never came.");
+
+            var page = new Border { Background = Window.Background, Child = sheet, UseLayoutRounding = true };
+            TextElement.SetForeground(page, Window.Foreground);
+            TextElement.SetFontFamily(page, Window.FontFamily);
+            TextElement.SetFontSize(page, Window.FontSize);
+            VisualTreeHelper.SetRootDpi(page, new DpiScale(scale, scale));
+            page.Measure(new Size(width, double.PositiveInfinity));
+            page.Arrange(new Rect(0, 0, width, page.DesiredSize.Height));
+            page.UpdateLayout();
+
+            var bmp = new RenderTargetBitmap((int)Math.Ceiling(page.ActualWidth * scale), (int)Math.Ceiling(page.ActualHeight * scale),
+                96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            bmp.Render(page);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(path)) png.Save(f);
+        }
+
+        void AddChart(Panel into, FrameworkElement chart, double height, string title, string note)
+        {
+            chart.Height = height;
+            var parts = new StackPanel();
+            parts.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            parts.Children.Add(new TextBlock { Text = note, Style = (Style)Window.FindResource("Note"), Margin = new Thickness(0, 0, 0, 8) });
+            parts.Children.Add(chart);
+            into.Children.Add(new PixelBox { Style = (Style)Window.FindResource("Inset"), Margin = new Thickness(0, 12, 0, 0), Child = parts });
         }
 
         void ShowDials(RunData run, RunResult r)
@@ -662,7 +724,7 @@ namespace MouseMan
                 recent.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
             }
 
-            Get<TextBlock>("HistoryNote").Text = "Click a run to open it. Each one is a CSV file in " + _store.Folder;
+            Get<TextBlock>("HistoryNote").Text = "Click a run to open it. Each one is a CSV file and a picture of its charts in " + _store.Folder;
         }
 
         void OpenSelected()
