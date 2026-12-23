@@ -45,7 +45,7 @@ namespace MouseMan
         public string Save(RunData run, RunResult r)
         {
             Directory.CreateDirectory(_folder);
-            string path = Path.Combine(_folder, run.When.ToString("yyyy-MM-dd HH-mm-ss", Inv) + ".csv");
+            string path = Path.Combine(_folder, FileName(run) + ".csv");
             using (var w = new StreamWriter(path, false, new UTF8Encoding(false)))
             {
                 Head(w, "when", run.When.ToString("o", Inv));
@@ -71,6 +71,15 @@ namespace MouseMan
                 }
             }
             return path;
+        }
+
+        /// <summary>When the test was and which mouse it was, without the characters Windows does not allow in a name.</summary>
+        static string FileName(RunData run)
+        {
+            string[] parts = (run.Device ?? "").Split(Path.GetInvalidFileNameChars().Concat(new[] { ' ' }).ToArray(), StringSplitOptions.RemoveEmptyEntries);
+            string mouse = string.Join(" ", parts);
+            if (mouse.Length > 60) mouse = mouse.Substring(0, 60);
+            return (run.When.ToString("yyyy-MM-dd HH-mm-ss", Inv) + " " + mouse).TrimEnd(' ', '.');
         }
 
         static void Head(TextWriter w, string key, string value)

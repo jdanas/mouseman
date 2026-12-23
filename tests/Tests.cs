@@ -262,6 +262,13 @@ namespace MouseMan
                 run.Label = "front port";
                 RunResult r = Analyzer.Analyze(run);
                 string path = store.Save(run, r);
+                Check("the file is named after the mouse", path.EndsWith(" Mouse, with = signs.csv"), path);
+                foreach (var name in new[] { new[] { "A/B: \"Pro\" <2.4G>?", " A B Pro 2.4G.csv" }, new[] { new string('x', 59) + " long", " " + new string('x', 59) + ".csv" }, new[] { "", ".csv" } })
+                {
+                    string other = store.Save(new RunData { Device = name[0], When = new DateTime(2026, 1, 2, 15, 4, 5), DurationSec = 1 }, new RunResult { Verdict = Verdict.NotEnough });
+                    Check("a mouse called '" + name[0] + "' gets a valid file name", Path.GetFileName(other) == "2026-01-02 15-04-05" + name[1], other);
+                    File.Delete(other);
+                }
                 File.WriteAllText(Path.Combine(dir, "other.csv"), "a,b\n1,2\n");
                 var list = store.List();
                 Check("history lists the run and skips other files", list.Count == 1 && list[0].Device == run.Device && list[0].Label == "front port" && list[0].Rate == "1,000 Hz", list.Count.ToString());
