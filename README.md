@@ -8,7 +8,7 @@ The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), whic
 
 ## Download
 
-Get `MouseMan-1.1.0.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
+Get `MouseMan-1.2.0.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
 
 The app isn't signed, so Windows may say it protected your PC. If you trust it, choose **More info**, then **Run anyway**. You can also build it yourself, as below.
 
@@ -32,7 +32,7 @@ The checkup has three steps, and a side column shows your live polling rate and 
 - **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came.
 - **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
 - **Wheel**: finds steps that go against the direction you scroll.
-- **History**: every polling test is saved as a CSV in `Documents\MouseMan`. The list shows each score side by side, so you can compare mice. Click a test to open it again.
+- **History**: every polling test is saved in `Documents\MouseMan`, as a CSV with every report and a PNG picture of the charts. Both are named after the time of the test and the mouse. The list shows each score side by side, so you can compare mice. Click a test to open it again.
 
 It needs no admin rights, never goes online, and changes no settings.
 
