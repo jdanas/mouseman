@@ -58,6 +58,24 @@ namespace MouseMan
             return 0;
         }
 
+        /// <summary>Draws the result of a saved run, at two zooms.</summary>
+        public static int Run(string dir, string csv)
+        {
+            Directory.CreateDirectory(dir);
+            var m = new MainScreen(new Store(Path.Combine(dir, "none")));
+            RunData run = Store.Load(csv);
+            m.ShowResult(run, Analyzer.Analyze(run));
+            Shot(m, dir, "2-run");
+            // As if pointing at the middle of the closer look, where the longest wait is.
+            var look = (ReportChart)((System.Windows.Controls.Border)m.Window.FindName("LookChart")).Child;
+            look.Hover(new Point(62 + (look.ActualWidth - 70) * 0.575, 80));
+            Shot(m, dir, "2-run-pointing", 924);
+            var zoom = (System.Windows.Controls.Panel)m.Window.FindName("Zoom");
+            ((System.Windows.Controls.RadioButton)zoom.Children[3]).IsChecked = true;
+            Shot(m, dir, "3-run-far");
+            return 0;
+        }
+
         /// <summary>Writes the program icon from the pixel picture.</summary>
         public static int Icon(string path)
         {
@@ -84,9 +102,9 @@ namespace MouseMan
             return 0;
         }
 
-        static void Shot(MainScreen m, string dir, string name)
+        static void Shot(MainScreen m, string dir, string name, int W = 1064)
         {
-            int W = 1064, H = name[0] == '2' || name[0] == '3' ? 1300 : 840;
+            int H = name[0] == '2' || name[0] == '3' ? 2700 : 840;
             var root = (FrameworkElement)m.Window.Content;
             m.Window.Content = null;
             var host = new System.Windows.Controls.Border { Background = m.Window.Background, Child = root };

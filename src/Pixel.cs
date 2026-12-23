@@ -305,6 +305,47 @@ namespace MouseMan
         }
     }
 
+    /// <summary>A dial from 0 to 1, built from blocks. What goes in the middle is up to the page.</summary>
+    public class PixelGauge : FrameworkElement
+    {
+        const int Cells = 58, Steps = 20;
+        double _value;
+        public double Value
+        {
+            get { return _value; }
+            set { _value = Math.Max(0, Math.Min(1, value)); InvalidateVisual(); }
+        }
+
+        public PixelGauge() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            double u = Pixel.Snap(this, 3) * Cells;
+            return new Size(u, u);
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double u = Pixel.Snap(this, 3), middle = (Cells - 1) / 2.0;
+            // Full only when it really is: 99.6% leaves the last step open.
+            int lit = _value > 0 ? Math.Max(1, (int)Math.Floor(_value * Steps + 1e-9)) : 0;
+            for (int y = 0; y < Cells; y++)
+                for (int x = 0; x < Cells; x++)
+                {
+                    double dx = x - middle, dy = y - middle, r = Math.Sqrt(dx * dx + dy * dy);
+                    if (r > 28.6 || r < 22.4) continue;
+                    // From the lower left, over the top, to the lower right.
+                    double turn = (Math.Atan2(dy, dx) * 180 / Math.PI + 225) % 360 / 270;
+                    if (turn > 1) continue;
+                    int step = Math.Min(Steps - 1, (int)(turn * Steps));
+                    // A gap of one block between two steps, as wide at the rim as further in.
+                    double edge = Math.Round(turn * Steps);
+                    if (edge > 0 && edge < Steps && Math.Abs(turn - edge / Steps) * 1.5 * Math.PI * r < 0.8) continue;
+                    dc.DrawRectangle(step < lit ? Pixel.Ink : Pixel.Rule, null, new Rect(x * u, y * u, u, u));
+                }
+        }
+    }
+
     /// <summary>A progress bar from 0 to 1.</summary>
     public class PixelBar : FrameworkElement
     {

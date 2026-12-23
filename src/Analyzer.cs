@@ -19,6 +19,26 @@ namespace MouseMan
 
     public enum Verdict { NotEnough, Steady, Good, Uneven, Unreliable }
 
+    /// <summary>What the wait before a report says.</summary>
+    public enum Wait : byte { None, Paused, TooSlow, Early, OnTime, Late, Freeze }
+
+    /// <summary>One thing the score looks at, graded from 0 to 10.</summary>
+    public class Part
+    {
+        public string Name, Figure, Note;
+        public double Grade;
+    }
+
+    /// <summary>The numbers for one short stretch of a run.</summary>
+    public class Moment
+    {
+        public double FromSec, ToSec;
+        public double FocusSec;         // the middle of the wait it was opened for
+        public int Reports, Late, Early, Lost;
+        public double ShortestMs, TypicalMs, LongestMs;
+        public double CountsPerSec;     // how fast the mouse was moving
+    }
+
     public class RunResult
     {
         public Verdict Verdict;
@@ -36,8 +56,26 @@ namespace MouseMan
         public int Delayed;             // report slots that came late but did come
         public int Freezes;             // long silences in the middle of a fast movement
         public double LongestGapMs;
+        public double LongestAtSec;     // when the longest wait ended
+        public double TypicalMs;        // the median wait
         public double P99Ms;
+        public double P999Ms;
+        public double DriftMs;          // how far a wait typically is from the expected one
+        public int Early;               // squeezed in behind another report
+        public int Late;                // came after a gap
+        public double CleanPct;         // share of the moving time slices with nothing late or missing
+
+        // One entry per report: how the wait before it went, and how many reports never came in it.
+        public Wait[] Waits = new Wait[0];
+        public int[] LostBefore = new int[0];
+        public List<int> Worst = new List<int>();   // the reports with the longest waits, longest first
         public bool TooSlow;
+
+        // The score is the lowest part, so one weakness can't hide behind the rest.
+        public List<Part> Parts = new List<Part>();
+        public Part Weakest;
+        public double Score { get { return Weakest == null ? 0 : Weakest.Grade; } }
+        public double DriftPct { get { return SlotUs == 0 ? 0 : 100000 * DriftMs / SlotUs; } }
 
         // Chart series, one value per bucket. NaN = the mouse was not moving.
         public double BucketSec;
@@ -62,6 +100,8 @@ namespace MouseMan
             var r = new RunResult();
             double[] t = run.T;
             int n = t.Length;
+            r.Waits = new Wait[n];
+            r.LostBefore = new int[n];
             if (n < MinReports)
             {
                 NotEnough(r);
@@ -112,12 +152,17 @@ namespace MouseMan
                     double weakest = Math.Min(before, after);
                     if (longGap)
                     {
-                        if (weakest < MinCounts || weakest < 0.3 * medianMag) continue; // a normal pause
+                        if (weakest < MinCounts || weakest < 0.3 * medianMag)
+                        {
+                            r.Waits[i] = Wait.Paused;
+                            continue;
+                        }
                         r.Freezes++;
                     }
                     else if (weakest < MinCounts)
                     {
                         slow++;
+                        r.Waits[i] = Wait.TooSlow;
                         continue;
                     }
 
@@ -125,17 +170,26 @@ namespace MouseMan
                     int lost = LostSlots(t, i, missing, slot);
                     r.Lost += lost;
                     r.Delayed += missing - lost;
+                    r.LostBefore[i] = lost;
+                    r.Late++;
+                    r.Waits[i] = longGap ? Wait.Freeze : Wait.Late;
                 }
                 else if (d >= 0.5 * slot)
                 {
                     r.OnTime++;
+                    r.Waits[i] = Wait.OnTime;
+                }
+                else
+                {
+                    r.Early++;
+                    r.Waits[i] = Wait.Early;
                 }
 
                 judged[i] = true;
                 r.Counted++;
                 movingUs += d;
                 intervals.Add(d);
-                if (d / 1000 > r.LongestGapMs) r.LongestGapMs = d / 1000;
+                if (d / 1000 > r.LongestGapMs) { r.LongestGapMs = d / 1000; r.LongestAtSec = t[i] / 1e6; }
             }
 
             // A mouse that goes silent mid-swipe and never comes back leaves no interval to judge.
@@ -146,19 +200,109 @@ namespace MouseMan
                 if (last >= MinCounts && last >= 0.3 * medianMag)
                 {
                     r.Freezes++;
-                    r.LongestGapMs = Math.Max(r.LongestGapMs, tail / 1000);
+                    if (tail / 1000 > r.LongestGapMs) { r.LongestGapMs = tail / 1000; r.LongestAtSec = run.DurationSec; }
                 }
             }
 
             r.MovingSec = movingUs / 1e6;
             r.AverageHz = movingUs > 0 ? r.Counted / (movingUs / 1e6) : 0;
-            r.P99Ms = intervals.Count > 0 ? Percentile(intervals, 99) / 1000 : 0;
+            if (intervals.Count > 0)
+            {
+                r.TypicalMs = Percentile(intervals, 50) / 1000;
+                r.P99Ms = Percentile(intervals, 99) / 1000;
+                r.P999Ms = Percentile(intervals, 99.9) / 1000;
+                r.DriftMs = Percentile(intervals.ConvertAll(d => Math.Abs(d - slot)), 50) / 1000;
+            }
+            r.Worst = FindWorst(t, r);
             r.TooSlow = slow > 0.1 * (r.Counted + slow);
             BuildBuckets(run, r, dt, judged);
+            int slices = 0, clean = 0;
+            foreach (double ms in r.BucketMaxGapMs)
+            {
+                if (double.IsNaN(ms)) continue;
+                slices++;
+                if (ms <= 1.5 * slot / 1000) clean++;
+            }
+            r.CleanPct = slices == 0 ? 0 : 100.0 * clean / slices;
 
             if (r.MovingSec < MinMovingSec && r.Freezes == 0) NotEnough(r);
             else Judge(run, r);
             return r;
+        }
+
+        /// <summary>A stretch this long holds that many reports when all is well.</summary>
+        public static double MomentSec(RunResult r, int reports) { return reports * r.SlotUs / 1e6; }
+
+        /// <summary>The five longest late waits, far enough apart to be separate events.</summary>
+        static List<int> FindWorst(double[] t, RunResult r)
+        {
+            var late = new List<int>();
+            for (int i = 1; i < t.Length; i++) if (r.Waits[i] == Wait.Late || r.Waits[i] == Wait.Freeze) late.Add(i);
+            late.Sort((a, b) => (t[b] - t[b - 1]).CompareTo(t[a] - t[a - 1]));
+            var worst = new List<int>();
+            foreach (int i in late)
+            {
+                if (worst.Exists(w => Math.Abs(t[w] - t[i]) < MomentSec(r, 100) * 1e6)) continue;
+                worst.Add(i);
+                if (worst.Count == 5) break;
+            }
+            return worst;
+        }
+
+        /// <summary>The first report at or after a time in microseconds.</summary>
+        public static int FirstAt(double[] t, double us)
+        {
+            int i = Array.BinarySearch(t, us);
+            return i >= 0 ? i : ~i;
+        }
+
+        /// <summary>
+        /// The stretch around the longest judged wait between two times, or around their middle when
+        /// nothing there was judged. Long enough to show that whole wait.
+        /// </summary>
+        public static Moment Around(RunData run, RunResult r, double fromSec, double toSec, int reports)
+        {
+            double[] t = run.T;
+            double length = MomentSec(r, reports) * 1e6, middle = (fromSec + toSec) / 2 * 1e6, longest = 0;
+            int end = Math.Min(t.Length - 1, FirstAt(t, toSec * 1e6));      // a wait can end just after
+            for (int i = Math.Max(1, FirstAt(t, fromSec * 1e6)); i <= end; i++)
+            {
+                double d = t[i] - t[i - 1];
+                if (r.Waits[i] < Wait.Early || d <= longest) continue;
+                longest = d;
+                middle = (t[i] + t[i - 1]) / 2;
+            }
+            length = Math.Max(length, 1.5 * longest);
+            Moment m = Look(run, r, (middle - length / 2) / 1e6, length / 1e6);
+            m.FocusSec = middle / 1e6;
+            return m;
+        }
+
+        /// <summary>The numbers for a stretch, moved inside the run if it sticks out.</summary>
+        public static Moment Look(RunData run, RunResult r, double fromSec, double lengthSec)
+        {
+            lengthSec = Math.Min(lengthSec, run.DurationSec);
+            fromSec = Math.Max(0, Math.Min(run.DurationSec - lengthSec, fromSec));
+            var m = new Moment { FromSec = fromSec, ToSec = fromSec + lengthSec, FocusSec = fromSec + lengthSec / 2 };
+            var waits = new List<double>();
+            double counts = 0;
+            for (int i = FirstAt(run.T, m.FromSec * 1e6); i < run.T.Length && run.T[i] < m.ToSec * 1e6; i++)
+            {
+                m.Reports++;
+                m.Lost += r.LostBefore[i];
+                counts += Math.Sqrt((double)run.Dx[i] * run.Dx[i] + (double)run.Dy[i] * run.Dy[i]);
+                if (r.Waits[i] == Wait.Late || r.Waits[i] == Wait.Freeze) m.Late++;
+                if (r.Waits[i] == Wait.Early) m.Early++;
+                if (r.Waits[i] >= Wait.Early) waits.Add((run.T[i] - run.T[i - 1]) / 1000);
+            }
+            m.CountsPerSec = counts / lengthSec;
+            if (waits.Count > 0)
+            {
+                m.ShortestMs = Percentile(waits, 0);
+                m.TypicalMs = Percentile(waits, 50);
+                m.LongestMs = Percentile(waits, 100);
+            }
+            return m;
         }
 
         static void NotEnough(RunResult r)
@@ -296,10 +440,16 @@ namespace MouseMan
             double delivered = r.DeliveredPct, onTime = r.OnTimePct;
 
             // These limits are MouseMan's own choice, not an industry standard. See README.
-            if (r.Freezes == 0 && delivered >= 99.9 && onTime >= 99) r.Verdict = Verdict.Steady;
-            else if (r.Freezes == 0 && delivered >= 99 && onTime >= 95) r.Verdict = Verdict.Good;
-            else if (r.Freezes <= 1 && delivered >= 95 && onTime >= 85) r.Verdict = Verdict.Uneven;
-            else r.Verdict = Verdict.Unreliable;
+            r.Parts.Add(new Part { Name = "Delivery", Figure = Pct(delivered), Grade = Grade(delivered, 100, 99.9, 99, 95, 80),
+                Note = r.Lost == 0 ? "No report went missing." : Num(r.Lost) + (r.Lost == 1 ? " report" : " reports") + " never came." });
+            r.Parts.Add(new Part { Name = "Timing", Figure = Pct(onTime), Grade = Grade(onTime, 100, 99, 95, 85, 50),
+                Note = "Within half a beat of when it was due." });
+            r.Parts.Add(new Part { Name = "Rhythm", Figure = Pct(100 - r.DriftPct), Grade = Grade(r.DriftPct, 0, 10, 25, 40, 50),
+                Note = "How closely the gaps between reports match each other." });
+            r.Parts.Add(new Part { Name = "Freezes", Figure = Num(r.Freezes), Grade = Grade(r.Freezes, 0, 0.1, 0.5, 1, 4),
+                Note = r.Freezes == 0 ? "It never went silent mid-movement." : "Times it went silent mid-movement." });
+            foreach (Part p in r.Parts) if (r.Weakest == null || p.Grade < r.Weakest.Grade) r.Weakest = p;
+            r.Verdict = r.Score >= 9 ? Verdict.Steady : r.Score >= 7 ? Verdict.Good : r.Score >= 4 ? Verdict.Uneven : Verdict.Unreliable;
 
             string hz = Num(r.RateHz) + " Hz";
             bool wrongRate = run.ExpectedHz > 0 && Math.Abs(r.RateHz - run.ExpectedHz) > 0.1 * run.ExpectedHz;
@@ -331,10 +481,29 @@ namespace MouseMan
                 else
                     r.Tips.Add("Most late reports did arrive, bunched together. That usually points to the PC being busy. Close games and heavy apps, then test again.");
             }
+            if (r.Verdict >= Verdict.Uneven && r.Weakest.Name == "Rhythm")
+                r.Tips.Add("Reports arrive, but the gaps between them keep changing. Try another USB port and close heavy apps, then test again.");
             if (r.Verdict >= Verdict.Uneven && r.RateHz >= 4000)
                 r.Tips.Add("Rates of 4,000 Hz and up are hard on any PC. Test at 1,000 Hz too: if that is steady, the mouse itself is likely fine.");
             if (r.Tips.Count == 0)
                 r.Tips.Add("Nothing here needs fixing. Run it again after changing a port, rate or cable to compare.");
+        }
+
+        /// <summary>Turns a figure into 0 to 10, given the figures that earn a 10, 9, 7, 4 and 0.</summary>
+        static double Grade(double v, params double[] at)
+        {
+            double[] marks = { 10, 9, 7, 4, 0 };
+            int up = Math.Sign(at[0] - at[4]);
+            for (int k = 1; k < 5; k++)
+                if ((v - at[k]) * up >= 0)
+                    return marks[k] + (marks[k - 1] - marks[k]) * Math.Min(1, (v - at[k]) / (at[k - 1] - at[k]));
+            return 0;
+        }
+
+        /// <summary>Rounds down, so only a perfect 10 shows as 10.</summary>
+        public static string Ten(double grade)
+        {
+            return (Math.Floor(grade * 10 + 1e-9) / 10).ToString("0.0", CultureInfo.InvariantCulture);
         }
 
         public static string Num(double v) { return v.ToString("#,0", CultureInfo.InvariantCulture); }
@@ -343,6 +512,13 @@ namespace MouseMan
         public static string Pct(double v)
         {
             return (Math.Floor(v * 10 + 1e-9) / 10).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+        }
+
+        /// <summary>A share that never hides a few bad reports behind 0.0%.</summary>
+        public static string Share(int part, int whole)
+        {
+            double v = whole == 0 ? 0 : 100.0 * part / whole;
+            return v > 0 && v < 0.1 ? "<0.1%" : Pct(v);
         }
 
         public static double Percentile(List<double> values, double p)

@@ -13,12 +13,15 @@ namespace MouseMan
         static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--render") return Render.Pages(args[1]);
+            if (args.Length == 3 && args[0] == "--render") return Render.Run(args[1], args[2]);
             if (args.Length == 2 && args[0] == "--icon") return Render.Icon(args[1]);
             if (args.Length == 2 && args[0] == "--poster") return Poster.Draw(args[1]);
 
             Polling();
             Switches();
             Saving();
+            OldFiles();
+            Clicking();
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;
@@ -121,9 +124,96 @@ namespace MouseMan
             Expect("a 1000 Hz mouse sold as 4000 is called out", new Fake { Expected = 4000 },
                 r => r.Headline == "Polling at 1,000 Hz, not 4,000 Hz" && r.Verdict >= Verdict.Uneven);
 
+            CloserLook();
+            Scores();
+
             Expect("no movement", new Fake { Seconds = 0.05 }, r => r.Verdict == Verdict.NotEnough);
             Check("empty run", Analyzer.Analyze(new RunData { DurationSec = 10 }).Verdict == Verdict.NotEnough, "");
             Check("99.96% is not shown as 100%", Analyzer.Pct(99.96) == "99.9%", Analyzer.Pct(99.96));
+        }
+
+        static void CloserLook()
+        {
+            // One report lost at 3 s, and a 150 ms freeze at 6 s.
+            RunData run = new Fake { Drop = (i, us) => i == 3000 || (us > 6e6 && us < 6.15e6) }.Make();
+            RunResult r = Analyzer.Analyze(run);
+            Check("every counted report is sorted once", r.OnTime + r.Early + r.Late == r.Counted, r.OnTime + "+" + r.Early + "+" + r.Late + " of " + r.Counted);
+            int lost = 0;
+            foreach (int l in r.LostBefore) lost += l;
+            Check("missing reports are pinned to their place", lost == r.Lost, lost + " of " + r.Lost);
+            Check("the worst moments are listed longest first", r.Worst.Count == 2 && Math.Abs(run.T[r.Worst[0]] / 1e6 - 6.15) < 0.01 && Math.Abs(run.T[r.Worst[1]] / 1e6 - 3) < 0.01, r.Worst.Count.ToString());
+
+            Moment m = Analyzer.Around(run, r, 3.0, 3.1, 100);
+            Check("a closer look shows the lost report", m.Lost == 1 && m.Late == 1 && m.Reports == 99 && m.FromSec < 3 && m.ToSec > 3, m.Reports + " reports, " + m.Lost + " lost");
+            m = Analyzer.Around(run, r, 6.0, 6.1, 100);
+            Check("a closer look widens to show a whole freeze", m.FromSec < 6 && m.ToSec > 6.15 && m.LongestMs > 149, m.FromSec + " to " + m.ToSec);
+            m = Analyzer.Around(run, r, 9.9, 10, 100);
+            Check("a closer look stays inside the test", m.ToSec <= 10 && m.Lost == 0 && m.Reports >= 99, m.FromSec + " to " + m.ToSec);
+            Check("a few bad reports never show as 0.0%", Analyzer.Share(1, 20000) == "<0.1%" && Analyzer.Share(0, 20000) == "0.0%", Analyzer.Share(1, 20000));
+        }
+
+        static void Scores()
+        {
+            Expect("a perfect mouse scores 10", new Fake { JitterUs = 0 }, r => r.Score == 10 && Analyzer.Ten(r.Score) == "10.0");
+            Expect("one freeze caps the score at 4", new Fake { Drop = (i, us) => us > 4e6 && us < 4.05e6 },
+                r => r.Score <= 4 && r.Parts.Count == 4);
+            Expect("a wobbly rhythm shows even when all reports arrive", new Fake { JitterUs = 900 },
+                r => r.Lost < 20 && r.DriftPct > 15 && r.Score < 9 && Analyzer.Ten(r.Score) != "10.0");
+            Expect("the score is the weakest part", new Fake { Drop = (i, us) => i % 200 == 0 },
+                r => r.Parts.TrueForAll(p => p.Grade >= r.Score && p.Grade <= 10) && r.Weakest.Grade == r.Score && r.Score < 9);
+            RunData slow = new Fake { Hz = 125 }.Make();
+            Moment all = Analyzer.Around(slow, Analyzer.Analyze(slow), 5, 5, 2000);
+            Check("a closer look is never longer than the test", all.FromSec == 0 && all.ToSec == 10, all.FromSec + " to " + all.ToSec);
+            // A look at one wait must stay on that wait at every zoom.
+            RunData run = new Fake { Drop = (i, us) => i == 3000 }.Make();
+            RunResult res = Analyzer.Analyze(run);
+            Moment m = Analyzer.Around(run, res, 2.9, 3.1, 2000);
+            foreach (int zoom in new[] { 500, 100, 50 }) m = Analyzer.Around(run, res, m.FocusSec, m.FocusSec, zoom);
+            Check("zooming in keeps the same wait in view", m.Lost == 1 && m.ToSec - m.FromSec < 0.06, m.FromSec + " to " + m.ToSec);
+        }
+
+        static void Clicking()
+        {
+            Console.WriteLine("Clicking");
+            var m = new MainScreen(new Store(Path.Combine(Path.GetTempPath(), "MouseMan-no-such-folder")));
+            Func<string, object> get = m.Window.FindName;
+            Action<string> press = name => ((System.Windows.Controls.Button)get(name)).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Func<string> when = () => ((System.Windows.Controls.TextBlock)get("LookWhen")).Text;
+            RunData run = new Fake { Drop = (i, us) => i == 3000 || (us > 6e6 && us < 6.012e6) }.Make();
+            m.ShowResult(run, Analyzer.Analyze(run));
+            Check("a result opens on its worst moment", when().StartsWith("5.95"), when());
+
+            var chart = (Chart)((System.Windows.Controls.Border)get("GapChart")).Child;
+            chart.Measure(new System.Windows.Size(600, 150));
+            chart.Arrange(new System.Windows.Rect(0, 0, 600, 150));
+            // The plot runs from 62 to 592, so 3.05 s of 10 is here.
+            chart.Pick(new System.Windows.Point(62 + 530 * 0.305, 60));
+            Check("clicking the graph opens the late report there", when().StartsWith("2.950 s to 3.050 s"), when());
+            press("Later");
+            Check("Later moves on", when().StartsWith("3.030 s to 3.130 s"), when());
+            press("Earlier");
+            Check("Earlier moves back", when().StartsWith("2.950 s"), when());
+            var zoom = (System.Windows.Controls.Panel)get("Zoom");
+            ((System.Windows.Controls.RadioButton)zoom.Children[2]).IsChecked = true;
+            Check("showing more reports keeps the place", when().StartsWith("2.750 s to 3.250 s"), when());
+            chart.Pick(new System.Windows.Point(0, 0));
+            Check("clicking left of the graph means the start", when().StartsWith("0.000 s"), when());
+        }
+
+        static void OldFiles()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "MouseMan-old-" + Guid.NewGuid().ToString("N"));
+            var store = new Store(dir);
+            RunData run = new Fake().Make();
+            string path = store.Save(run, Analyzer.Analyze(run));
+            string[] lines = Array.FindAll(File.ReadAllLines(path), l => !l.StartsWith("# score="));
+            File.WriteAllLines(path, lines);
+            string broken = Path.Combine(dir, "broken.csv");
+            File.WriteAllLines(broken, new[] { "# when=2026-01-02T15:04:00", "time_us,dx,dy" });
+            List<SavedRun> list = store.List();
+            Check("a run from 1.0.0 gets its score, a broken file is skipped", list.Count == 1 && list[0].Score.StartsWith("9."), list.Count.ToString());
+            Check("the old file itself is left alone", string.Join("|", File.ReadAllLines(path)) == string.Join("|", lines), "changed");
+            File.Delete(path); File.Delete(broken); Directory.Delete(dir);
         }
 
         static void Switches()

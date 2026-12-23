@@ -15,7 +15,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("MouseMan")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace MouseMan
 {
@@ -34,6 +34,11 @@ namespace MouseMan
         public readonly Window Window;
         readonly Store _store;
         readonly Chart _rateChart = new Chart(), _gapChart = new Chart();
+        readonly ReportChart _lookChart = new ReportChart();
+        RunData _run;                   // the run on the page
+        RunResult _result;
+        Moment _look;                   // the stretch in the closer look
+        int _zoom = 100;                // how many reports it shows
         readonly DispatcherTimer _live = new DispatcherTimer();
 
         IntPtr _handle;
@@ -70,6 +75,16 @@ namespace MouseMan
 
             Get<Border>("RateChart").Child = _rateChart;
             Get<Border>("GapChart").Child = _gapChart;
+            Get<Border>("LookChart").Child = _lookChart;
+            foreach (Chart c in new[] { _rateChart, _gapChart })
+                c.Picked += (from, to) =>
+                {
+                    LookAt(from, to);
+                    Get<PixelBox>("Look").BringIntoView();
+                };
+            Options("Zoom", new[] { 50, 100, 500, 2000 }, _zoom, v => Analyzer.Num(v), v => { _zoom = v; LookAt(_look.FocusSec, _look.FocusSec); });
+            Get<Button>("Earlier").Click += delegate { MoveLook(-0.8); };
+            Get<Button>("Later").Click += delegate { MoveLook(0.8); };
 
             Options("Expected", new[] { 0, 125, 250, 500, 1000, 2000, 4000, 8000 }, 0,
                 v => v == 0 ? "Not sure" : Analyzer.Num(v), v => _expected = v);
@@ -280,20 +295,158 @@ namespace MouseMan
                 tips.Children.Add(new TextBlock { Text = tip, Style = (Style)Window.FindResource("Body"), Margin = new Thickness(0, 0, 0, 6) });
 
             bool numbers = r.Verdict != Verdict.NotEnough;
-            Get<FrameworkElement>("Numbers").Visibility = numbers ? Visibility.Visible : Visibility.Collapsed;
+            foreach (string part in new[] { "Dials", "Numbers" })
+                Get<FrameworkElement>(part).Visibility = numbers ? Visibility.Visible : Visibility.Collapsed;
             if (!numbers) return;
 
-            var rows = Get<Panel>("Rows");
-            rows.Children.Clear();
-            Row(rows, "Average rate", "while moving", Analyzer.Num(r.AverageHz) + " Hz");
-            Row(rows, "Reports arrived", r.Lost == 0 ? "none missing" : Analyzer.Num(r.Lost) + " missing", Analyzer.Pct(r.DeliveredPct));
-            Row(rows, "On time", "one expected every " + Ms(r.SlotUs / 1000), Analyzer.Pct(r.OnTimePct));
-            Row(rows, "Longest wait", "99% came within " + Ms(r.P99Ms), Ms(r.LongestGapMs));
-            Row(rows, "Freezes", "silent in the middle of a movement", Analyzer.Num(r.Freezes));
+            ShowDials(run, r);
 
             _rateChart.Show(r.BucketRate, r.BucketSec, r.RateHz, "Expected " + Analyzer.Num(r.RateHz) + " Hz", v => Analyzer.Num(v) + " Hz");
             _gapChart.Show(r.BucketMaxGapMs, r.BucketSec, r.SlotUs / 1000, "Expected " + Ms(r.SlotUs / 1000), Ms);
+
+            _run = run;
+            _result = r;
+            ShowReliability(r);
+            ShowWorst();
+            // Start at the worst moment: that is the one worth explaining.
+            double at = r.Worst.Count > 0 ? MiddleOfWait(r.Worst[0]) : run.DurationSec / 2;
+            LookAt(at, at);
         }
+
+        void ShowDials(RunData run, RunResult r)
+        {
+            int goal = run.ExpectedHz > 0 ? run.ExpectedHz : r.RateHz;
+            Get<PixelGauge>("RateDial").Value = r.AverageHz / goal;
+            Get<PixelText>("RateFigure").Text = Analyzer.Num(r.RateHz);
+            Get<TextBlock>("RateNote").Text = Analyzer.Num(r.AverageHz) + " reports a second"
+                + (run.ExpectedHz > 0 ? ", set to " + Analyzer.Num(run.ExpectedHz) : " on average");
+            Get<PixelGauge>("ScoreDial").Value = r.Score / 10;
+            Get<PixelText>("ScoreFigure").Text = Analyzer.Ten(r.Score);
+            Get<TextBlock>("ScoreNote").Text = r.Score >= 10 ? "Nothing held it back" : "Weakest part: " + r.Weakest.Name.ToLowerInvariant();
+            // The face goes by the score alone, like the dial beside it.
+            Get<Sprite>("Face").Picture = r.Score >= 9 ? "face-steady" : r.Score >= 7 ? "face-good" : r.Score >= 4 ? "face-uneven" : "face-unreliable";
+
+            var parts = Get<Panel>("Parts");
+            parts.Children.Clear();
+            foreach (Part p in r.Parts)
+            {
+                var row = new Grid { MinHeight = 52 };
+                foreach (double w in new[] { 0.0, 140, 76, 60 })
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+                var name = new StackPanel { Margin = new Thickness(0, 4, 16, 4) };
+                name.Children.Add(new TextBlock { Text = p.Name, FontWeight = p == r.Weakest && r.Score < 10 ? FontWeights.Bold : FontWeights.Normal });
+                name.Children.Add(new TextBlock { Text = p.Note, Style = (Style)Window.FindResource("Note") });
+                var cells = new FrameworkElement[]
+                {
+                    name,
+                    new PixelBar { Value = p.Grade / 10 },
+                    new TextBlock { Text = p.Figure, Style = (Style)Window.FindResource("Note"), HorizontalAlignment = HorizontalAlignment.Right },
+                    new PixelText { Text = Analyzer.Ten(p.Grade), Size = 2, HorizontalAlignment = HorizontalAlignment.Right }
+                };
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    cells[i].VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(cells[i], i);
+                    row.Children.Add(cells[i]);
+                }
+                parts.Children.Add(row);
+            }
+        }
+
+        void ShowReliability(RunResult r)
+        {
+            var shares = Get<Panel>("Shares");
+            shares.Children.Clear();
+            int all = r.Counted + r.Lost;
+            ShareRow(shares, "On time", r.OnTime, all);
+            ShareRow(shares, "Early", r.Early, all);
+            ShareRow(shares, "Late", r.Late, all);
+            ShareRow(shares, "Never came", r.Lost, all);
+
+            var waits = Get<Panel>("Waits");
+            waits.Children.Clear();
+            Row(waits, "Typical", "half the reports came within this", Ms(r.TypicalMs));
+            Row(waits, "99%", "all but 1 in 100 came within this", Ms(r.P99Ms));
+            Row(waits, "99.9%", "all but 1 in 1,000 came within this", Ms(r.P999Ms));
+            Row(waits, "Longest", "at " + Sec(r.LongestAtSec, 2), Ms(r.LongestGapMs));
+            Row(waits, "Drift", "how far a wait usually is from the expected " + Ms(r.SlotUs / 1000), Ms(r.DriftMs));
+            Row(waits, "Clean time", "parts of the test with nothing late or missing", Analyzer.Pct(r.CleanPct));
+        }
+
+        void ShareRow(Panel into, string label, int count, int all)
+        {
+            var row = new Grid { MinHeight = 36 };
+            foreach (double w in new[] { 128.0, 0, 84, 84 })
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+            var parts = new FrameworkElement[]
+            {
+                new TextBlock { Text = label },
+                new PixelBar { Value = all == 0 ? 0 : (double)count / all },
+                new TextBlock { Text = Analyzer.Num(count), Style = (Style)Window.FindResource("Note"), HorizontalAlignment = HorizontalAlignment.Right },
+                new PixelText { Text = Analyzer.Share(count, all), Size = 2, HorizontalAlignment = HorizontalAlignment.Right }
+            };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                parts[i].VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(parts[i], i);
+                row.Children.Add(parts[i]);
+            }
+            into.Children.Add(row);
+        }
+
+        double MiddleOfWait(int i) { return (_run.T[i] + _run.T[i - 1]) / 2e6; }
+
+        void ShowWorst()
+        {
+            var worst = Get<Panel>("Worst");
+            worst.Children.Clear();
+            Get<TextBlock>("WorstTitle").Text = _result.Worst.Count == 0 ? "No report came late in this test." : "Longest waits in this test";
+            foreach (int i in _result.Worst)
+            {
+                double middle = MiddleOfWait(i);
+                var b = new Button
+                {
+                    Content = Ms((_run.T[i] - _run.T[i - 1]) / 1000) + " at " + Sec(_run.T[i] / 1e6, 2),
+                    Style = (Style)Window.FindResource("Plain"),
+                    Margin = new Thickness(0, 0, 8, 8)
+                };
+                b.Click += delegate { LookAt(middle, middle); };
+                worst.Children.Add(b);
+            }
+        }
+
+        void MoveLook(double lengths)
+        {
+            double length = Analyzer.MomentSec(_result, _zoom);
+            ShowLook(Analyzer.Look(_run, _result, (_look.FromSec + _look.ToSec - length) / 2 + lengths * length, length));
+        }
+
+        /// <summary>Centres the closer look on the longest wait between two times.</summary>
+        void LookAt(double fromSec, double toSec)
+        {
+            ShowLook(Analyzer.Around(_run, _result, fromSec, toSec, _zoom));
+        }
+
+        public void ShowLook(Moment m)
+        {
+            _look = m;
+            _rateChart.Mark(m.FromSec, m.ToSec);
+            _gapChart.Mark(m.FromSec, m.ToSec);
+            _lookChart.Show(_run, _result, m.FromSec, m.ToSec);
+            Get<TextBlock>("LookWhen").Text = Sec(m.FromSec, 3) + " to " + Sec(m.ToSec, 3) + ", " + Ms((m.ToSec - m.FromSec) * 1000) + " of the test"
+                + (m.ToSec - m.FromSec > 1.01 * Analyzer.MomentSec(_result, _zoom) ? ", widened to fit the whole wait" : "");
+            Get<Button>("Earlier").IsEnabled = m.FromSec > 0;
+            Get<Button>("Later").IsEnabled = m.ToSec < _run.DurationSec - 1e-6;
+
+            var rows = Get<Panel>("LookRows");
+            rows.Children.Clear();
+            Row(rows, "Reports", m.Lost == 0 ? "none missing" : Analyzer.Num(m.Lost) + " never came", Analyzer.Num(m.Reports));
+            Row(rows, "Late", m.Early == 0 ? "" : Analyzer.Num(m.Early) + " more came early, bunched together", Analyzer.Num(m.Late));
+            Row(rows, "Typical wait", "shortest " + Ms(m.ShortestMs) + ", longest " + Ms(m.LongestMs), Ms(m.TypicalMs));
+            Row(rows, "Mouse speed", "in counts per second", Analyzer.Num(m.CountsPerSec));
+        }
+
+        static string Sec(double sec, int digits) { return sec.ToString("F" + digits, CultureInfo.InvariantCulture) + " s"; }
 
         static string Ms(double ms)
         {

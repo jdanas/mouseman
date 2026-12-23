@@ -6,33 +6,15 @@ using System.Windows.Media;
 
 namespace MouseMan
 {
-    /// <summary>A stepped line over the length of a run, with a dashed line for what it should be.</summary>
-    public class Chart : FrameworkElement
+    /// <summary>What both charts share: the frame, the tones, the numbers along the side and the tooltip.</summary>
+    public abstract class ChartBase : FrameworkElement
     {
-        const double Left = 62, Right = 8, Top = 10, Bottom = 24;
+        protected const double Left = 62, Right = 8, Top = 10, Bottom = 24;
 
-        static readonly Pen Grid = Line(Pixel.Rule, 1, false), Data = Line(Pixel.Ink, 2, false), Reference = Line(Pixel.Mid, 2, true);
+        protected static readonly Pen Grid = Line(Pixel.Rule, 1, false), Data = Line(Pixel.Ink, 2, false), Reference = Line(Pixel.Mid, 2, true);
         static readonly Typeface Face = new Typeface("Segoe UI");
 
-        double[] _values = new double[0];
-        double _step, _seconds, _reference;
-        string _referenceName = "";
-        Func<double, string> _format = v => v.ToString(CultureInfo.InvariantCulture);
-        int _hover = -1;
-
-        public Chart() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
-
-        public void Show(double[] values, double stepSec, double reference, string referenceName, Func<double, string> format)
-        {
-            _values = values;
-            _step = stepSec;
-            _seconds = values.Length * stepSec;
-            _reference = reference;
-            _referenceName = referenceName;
-            _format = format;
-            _hover = -1;
-            InvalidateVisual();
-        }
+        protected ChartBase() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
 
         static Pen Line(Brush brush, double width, bool dashed)
         {
@@ -42,7 +24,10 @@ namespace MouseMan
             return p;
         }
 
-        FormattedText Text(string s, Brush brush, double size)
+        protected double PlotWidth { get { return ActualWidth - Left - Right; } }
+        protected double Floor { get { return ActualHeight - Bottom; } }
+
+        protected FormattedText Text(string s, Brush brush, double size)
         {
             return new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, brush,
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -56,33 +41,118 @@ namespace MouseMan
             return 10 * mag;
         }
 
-        double X(double sec) { return Math.Round(Left + (ActualWidth - Left - Right) * sec / _seconds); }
+        /// <summary>Draws the gridlines up to a round number above top, and returns where each value goes.</summary>
+        protected Func<double, double> Scale(DrawingContext dc, double top, Func<double, string> format)
+        {
+            double tick = NiceStep(top), max = Math.Ceiling(top / tick) * tick, plot = Floor - Top;
+            Func<double, double> y = v => Math.Round((Top + plot * (1 - v / max)) / 2) * 2;
+            for (double v = 0; v <= max + tick / 2; v += tick)
+            {
+                double gy = y(v) + 0.5;
+                dc.DrawLine(Grid, new Point(Left, gy), new Point(ActualWidth - Right, gy));
+                var t = Text(format(v), Pixel.Mid, 12);
+                dc.DrawText(t, new Point(Left - 8 - t.Width, gy - t.Height / 2));
+            }
+            return y;
+        }
+
+        protected void TimeLabel(DrawingContext dc, string s, double x)
+        {
+            var t = Text(s, Pixel.Mid, 12);
+            dc.DrawText(t, new Point(Math.Min(x - t.Width / 2, ActualWidth - t.Width), Floor + 6));
+        }
+
+        protected void Expected(DrawingContext dc, double y, string name)
+        {
+            dc.DrawLine(Reference, new Point(Left, y), new Point(ActualWidth - Right, y));
+        }
+
+        /// <summary>Named on its own patch, so nothing runs through the words.</summary>
+        protected void ExpectedName(DrawingContext dc, double y, string text, bool above)
+        {
+            var name = Text(text, Pixel.Ink, 12);
+            double ny = !above && y + 6 + name.Height < Floor ? y + 6 : y - name.Height - 6;
+            dc.DrawRectangle(Pixel.Surface, null, new Rect(ActualWidth - Right - name.Width - 10, ny, name.Width + 10, name.Height));
+            dc.DrawText(name, new Point(ActualWidth - Right - name.Width - 5, ny));
+        }
+
+        protected void Tip(DrawingContext dc, double x, string title, params string[] lines)
+        {
+            var a = Text(title, Pixel.Ink, 14);
+            var rest = Array.ConvertAll(lines, l => Text(l, Pixel.Mid, 12));
+            double w = a.Width, h = a.Height + 14;
+            foreach (var t in rest) { w = Math.Max(w, t.Width); h += t.Height; }
+            w = Math.Round(w) + 20;
+            h = Math.Round(h);
+            double bx = Math.Max(0, x + 12 + w > ActualWidth ? x - 12 - w : x + 12);
+            dc.DrawRectangle(Pixel.Mid, null, new Rect(bx, Top, w, h));
+            dc.DrawRectangle(Pixel.Page, null, new Rect(bx + 2, Top + 2, w - 4, h - 4));
+            double ty = Top + 6;
+            dc.DrawText(a, new Point(bx + 10, ty));
+            ty += a.Height + 1;
+            foreach (var t in rest) { dc.DrawText(t, new Point(bx + 10, ty)); ty += t.Height; }
+        }
+    }
+
+    /// <summary>
+    /// A stepped line over the length of a run, with a dashed line for what it should be. Clicking it
+    /// picks that moment.
+    /// </summary>
+    public class Chart : ChartBase
+    {
+        double[] _values = new double[0];
+        double _step, _seconds, _reference, _from, _to;
+        string _referenceName = "";
+        Func<double, string> _format = v => v.ToString(CultureInfo.InvariantCulture);
+        int _hover = -1;
+
+        /// <summary>Gives the start and end, in seconds, of the stretch that was clicked.</summary>
+        public event Action<double, double> Picked;
+
+        public Chart() { Cursor = Cursors.Hand; }
+
+        public void Show(double[] values, double stepSec, double reference, string referenceName, Func<double, string> format)
+        {
+            _values = values;
+            _step = stepSec;
+            _seconds = values.Length * stepSec;
+            _reference = reference;
+            _referenceName = referenceName;
+            _format = format;
+            _hover = -1;
+            InvalidateVisual();
+        }
+
+        /// <summary>Marks the stretch that the closer look shows.</summary>
+        public void Mark(double from, double to)
+        {
+            _from = from;
+            _to = to;
+            InvalidateVisual();
+        }
+
+        double X(double sec) { return Math.Round(Left + PlotWidth * sec / _seconds); }
 
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth, h = ActualHeight;
-            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));   // makes the whole area hoverable
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));   // makes the whole area clickable
             if (_values.Length == 0 || w < 150 || h < 60) return;
+
+            if (_to > _from)
+            {
+                // Wide enough to see, even when the stretch is a few thousandths of a second.
+                double mid = X((_from + _to) / 2), half = Math.Max(4, (X(_to) - X(_from)) / 2);
+                dc.DrawRectangle(Pixel.Rule, null, new Rect(mid - half, Top, 2 * half, Floor - Top));
+                dc.DrawRectangle(Pixel.Ink, null, new Rect(mid - half, Floor + 1, 2 * half, 4));
+            }
 
             double top = _reference;
             foreach (double v in _values) if (!double.IsNaN(v) && v > top) top = v;
-            double tick = NiceStep(top * 1.05), max = Math.Ceiling(top * 1.05 / tick) * tick;
-            double plot = h - Top - Bottom;
-            Func<double, double> y = v => Math.Round((Top + plot * (1 - v / max)) / 2) * 2;
-
-            for (double v = 0; v <= max + tick / 2; v += tick)
-            {
-                double gy = y(v) + 0.5;
-                dc.DrawLine(Grid, new Point(Left, gy), new Point(w - Right, gy));
-                var t = Text(_format(v), Pixel.Mid, 12);
-                dc.DrawText(t, new Point(Left - 8 - t.Width, gy - t.Height / 2));
-            }
+            Func<double, double> y = Scale(dc, top * 1.05, _format);
             double every = _seconds <= 12 ? 2 : _seconds <= 35 ? 5 : 10;
             for (double s = 0; s <= _seconds + 0.001; s += every)
-            {
-                var t = Text(s.ToString("0", CultureInfo.InvariantCulture) + " s", Pixel.Mid, 12);
-                dc.DrawText(t, new Point(Math.Min(X(s) - t.Width / 2, w - t.Width), h - Bottom + 6));
-            }
+                TimeLabel(dc, s.ToString("0", CultureInfo.InvariantCulture) + " s", X(s));
 
             // Dots under the line, so breaks where the hand rested stand out.
             var area = new StreamGeometry();
@@ -103,45 +173,156 @@ namespace MouseMan
                 }
             }
             dc.DrawGeometry(Pixel.Dots(Pixel.Snap(this, 2), false, Pixel.Rule), null, area);
-
-            double ry = y(_reference);
-            dc.DrawLine(Reference, new Point(Left, ry), new Point(w - Right, ry));
+            Expected(dc, y(_reference), _referenceName);
             dc.DrawGeometry(null, Data, line);
+            ExpectedName(dc, y(_reference), _referenceName, false);
 
-            // Named on its own patch, so nothing runs through the words.
-            var name = Text(_referenceName, Pixel.Ink, 12);
-            double ny = ry + 6 + name.Height < h - Bottom ? ry + 6 : ry - name.Height - 6;
-            dc.DrawRectangle(Pixel.Surface, null, new Rect(w - Right - name.Width - 10, ny, name.Width + 10, name.Height));
-            dc.DrawText(name, new Point(w - Right - name.Width - 5, ny));
-
-            if (_hover >= 0 && _hover < _values.Length) DrawHover(dc, y);
-        }
-
-        void DrawHover(DrawingContext dc, Func<double, double> y)
-        {
-            double v = _values[_hover], x = X((_hover + 0.5) * _step);
-            dc.DrawRectangle(Pixel.Mid, null, new Rect(x, Top, 1, ActualHeight - Bottom - Top));
-            if (!double.IsNaN(v))
+            if (_hover < 0 || _hover >= _values.Length) return;
+            double value = _values[_hover], hx = X((_hover + 0.5) * _step);
+            dc.DrawRectangle(Pixel.Mid, null, new Rect(hx, Top, 1, Floor - Top));
+            if (!double.IsNaN(value))
             {
-                dc.DrawRectangle(Pixel.Surface, null, new Rect(x - 6, y(v) - 6, 12, 12));
-                dc.DrawRectangle(Pixel.Ink, null, new Rect(x - 4, y(v) - 4, 8, 8));
+                dc.DrawRectangle(Pixel.Surface, null, new Rect(hx - 6, y(value) - 6, 12, 12));
+                dc.DrawRectangle(Pixel.Ink, null, new Rect(hx - 4, y(value) - 4, 8, 8));
             }
-
-            var a = Text(double.IsNaN(v) ? "Not moving" : _format(v), Pixel.Ink, 14);
-            var b = Text("at " + (_hover * _step).ToString("0.0#", CultureInfo.InvariantCulture) + " s, " + _referenceName.ToLowerInvariant().Replace("hz", "Hz"), Pixel.Mid, 12);
-            double bw = Math.Round(Math.Max(a.Width, b.Width)) + 20, bh = Math.Round(a.Height + b.Height) + 14;
-            double bx = Math.Max(0, x + 12 + bw > ActualWidth ? x - 12 - bw : x + 12);
-            dc.DrawRectangle(Pixel.Mid, null, new Rect(bx, Top, bw, bh));
-            dc.DrawRectangle(Pixel.Page, null, new Rect(bx + 2, Top + 2, bw - 4, bh - 4));
-            dc.DrawText(a, new Point(bx + 10, Top + 6));
-            dc.DrawText(b, new Point(bx + 10, Top + 7 + a.Height));
+            Tip(dc, hx, double.IsNaN(value) ? "Not moving" : _format(value),
+                "at " + (_hover * _step).ToString("0.0#", CultureInfo.InvariantCulture) + " s", "Click for a closer look");
         }
 
-        protected override void OnMouseMove(MouseEventArgs e)
+        int At(Point p)
+        {
+            return Math.Max(0, Math.Min(_values.Length - 1, (int)((p.X - Left) / PlotWidth * _seconds / _step)));
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e) { Hover(e.GetPosition(this)); }
+
+        public void Hover(Point p)
         {
             if (_values.Length == 0) return;
-            double sec = (e.GetPosition(this).X - Left) / (ActualWidth - Left - Right) * _seconds;
-            int i = Math.Max(0, Math.Min(_values.Length - 1, (int)(sec / _step)));
+            int i = At(p);
+            if (i != _hover) { _hover = i; InvalidateVisual(); }
+        }
+
+        protected override void OnMouseLeave(MouseEventArgs e)
+        {
+            _hover = -1;
+            InvalidateVisual();
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { Pick(e.GetPosition(this)); }
+
+        public void Pick(Point p)
+        {
+            if (_values.Length == 0 || Picked == null) return;
+            int i = At(p);
+            Picked(i * _step, (i + 1) * _step);
+        }
+    }
+
+    /// <summary>
+    /// Every single report in a short stretch, as a bar as tall as the wait before it. Reports that
+    /// never came are hollow squares.
+    /// </summary>
+    public class ReportChart : ChartBase
+    {
+        RunData _run;
+        RunResult _result;
+        double _from, _to;
+        int _first, _end;               // reports in the stretch: first, and one past the last
+        int _hover = -1;
+
+        public void Show(RunData run, RunResult result, double fromSec, double toSec)
+        {
+            _run = run;
+            _result = result;
+            _from = fromSec * 1e6;
+            _to = toSec * 1e6;
+            _first = Analyzer.FirstAt(run.T, _from);
+            _end = Analyzer.FirstAt(run.T, _to);
+            _hover = -1;
+            InvalidateVisual();
+        }
+
+        double X(double us) { return Math.Round(Left + PlotWidth * (us - _from) / (_to - _from)); }
+
+        static string Ms(double ms) { return ms.ToString("0.###", CultureInfo.InvariantCulture) + " ms"; }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double w = ActualWidth, h = ActualHeight;
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+            if (_run == null || w < 150 || h < 60) return;
+
+            double slot = _result.SlotUs, top = 2.5 * slot;
+            for (int i = _first; i < _end; i++) if (Bar(i)) top = Math.Max(top, Wait(i) * 1.05);
+            Func<double, double> y = Scale(dc, top / 1000, Ms);
+            double floor = y(0), width = Math.Max(2, Math.Min(6, Math.Floor(PlotWidth * slot / (_to - _from)) - 2));
+
+            for (int k = 0; k <= 4; k++)
+            {
+                double at = _from + (_to - _from) * k / 4;
+                TimeLabel(dc, (at / 1e6).ToString("0.000", CultureInfo.InvariantCulture) + " s", X(at));
+            }
+
+            // The ones that matter go on top when bars are packed close together.
+            for (int pass = 0; pass < 2; pass++)
+            for (int i = _first; i < Math.Min(_end + 1, _run.T.Length); i++)
+            {
+                // The report after the stretch can still have missing ones inside it.
+                for (int k = 1; pass == 1 && i > 0 && k <= _result.LostBefore[i]; k++)
+                {
+                    double at = _run.T[i - 1] + k * slot;
+                    if (at < _from || at >= _to) continue;
+                    dc.DrawRectangle(Pixel.Mid, null, new Rect(X(at) - width / 2, floor - width, width, width));
+                    if (width > 4) dc.DrawRectangle(Pixel.Surface, null, new Rect(X(at) - width / 2 + 1, floor - width + 1, width - 2, width - 2));
+                }
+                if (i >= _end) break;
+                Wait kind = _result.Waits[i];
+                bool stands = kind == MouseMan.Wait.Late || kind == MouseMan.Wait.Freeze;
+                if ((stands || i == _hover) != (pass == 1)) continue;
+                double by = Bar(i) ? Math.Min(y(Wait(i) / 1000), floor - 2) : floor - 4;
+                dc.DrawRectangle(i == _hover || stands ? Pixel.Ink : Bar(i) ? Pixel.Mid : Pixel.Rule, null,
+                    new Rect(X(_run.T[i]) - width / 2, by, width, floor - by));
+            }
+
+            Expected(dc, y(slot / 1000), "");
+            ExpectedName(dc, y(slot / 1000), "Expected " + Ms(slot / 1000), true);
+
+            if (_hover < _first || _hover >= _end) return;
+            int n = _hover, lost = _result.LostBefore[n];
+            double moved = Math.Sqrt((double)_run.Dx[n] * _run.Dx[n] + (double)_run.Dy[n] * _run.Dy[n]);
+            Tip(dc, X(_run.T[n]), n == 0 ? "First report" : Bar(n) ? Ms(Wait(n) / 1000) + " wait" : "After a pause",
+                Describe(_result.Waits[n]) + (lost == 0 ? "" : ", " + Analyzer.Num(lost) + " missing before it"),
+                "Report " + Analyzer.Num(n + 1) + " at " + (_run.T[n] / 1e6).ToString("0.0000", CultureInfo.InvariantCulture) + " s",
+                "Moved " + moved.ToString("0.#", CultureInfo.InvariantCulture) + " counts");
+        }
+
+        double Wait(int i) { return i == 0 ? 0 : _run.T[i] - _run.T[i - 1]; }
+
+        /// <summary>Whether the wait says something about the mouse, and not about the hand.</summary>
+        bool Bar(int i) { return _result.Waits[i] != MouseMan.Wait.None && _result.Waits[i] != MouseMan.Wait.Paused; }
+
+        static string Describe(Wait w)
+        {
+            switch (w)
+            {
+                case MouseMan.Wait.OnTime: return "On time";
+                case MouseMan.Wait.Early: return "Early, close behind the one before";
+                case MouseMan.Wait.Late: return "Late";
+                case MouseMan.Wait.Freeze: return "Late, after a freeze";
+                case MouseMan.Wait.TooSlow: return "Moving too slowly to judge";
+                default: return "Not counted";
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e) { Hover(e.GetPosition(this)); }
+
+        public void Hover(Point p)
+        {
+            if (_run == null || _end <= _first) return;
+            double us = _from + (p.X - Left) / PlotWidth * (_to - _from);
+            int i = Math.Max(_first, Math.Min(_end - 1, Analyzer.FirstAt(_run.T, us)));
+            if (i > _first && us - _run.T[i - 1] < _run.T[i] - us) i--;     // whichever is nearer
             if (i != _hover) { _hover = i; InvalidateVisual(); }
         }
 

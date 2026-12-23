@@ -124,6 +124,7 @@
                 <Setter TargetName="Ledge" Property="Fill" Value="{x:Static p:Pixel.Ink}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Margin" Value="0,4,0,0"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{x:Static p:Pixel.Rule}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -271,21 +272,85 @@
                       <p:PixelText x:Name="Headline" Size="3" HorizontalAlignment="Left"/>
                       <TextBlock x:Name="Detail" Style="{StaticResource Body}" Margin="0,16,0,0"/>
                       <TextBlock x:Name="RunInfo" Style="{StaticResource Note}" Margin="0,2,0,0"/>
-                      <StackPanel x:Name="Tips" Margin="0,12,0,0"/>
+                      <p:PixelBox x:Name="Dials" Style="{StaticResource Inset}" Margin="0,16,0,0">
+                        <StackPanel>
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                              <Grid HorizontalAlignment="Center">
+                                <p:PixelGauge x:Name="RateDial"/>
+                                <StackPanel VerticalAlignment="Center">
+                                  <p:PixelText x:Name="RateFigure" Size="4" HorizontalAlignment="Center"/>
+                                  <TextBlock Text="Hz" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                </StackPanel>
+                              </Grid>
+                              <TextBlock Text="Polling rate" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                              <TextBlock x:Name="RateNote" Style="{StaticResource Note}" TextAlignment="Center"/>
+                            </StackPanel>
+                            <p:Sprite x:Name="Face" Grid.Column="1" Picture="face-steady" Size="4" VerticalAlignment="Center" Margin="0,0,0,32"/>
+                            <StackPanel Grid.Column="2">
+                              <Grid HorizontalAlignment="Center">
+                                <p:PixelGauge x:Name="ScoreDial"/>
+                                <StackPanel VerticalAlignment="Center">
+                                  <p:PixelText x:Name="ScoreFigure" Size="4" HorizontalAlignment="Center"/>
+                                  <TextBlock Text="out of 10" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                </StackPanel>
+                              </Grid>
+                              <TextBlock Text="Reliability" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                              <TextBlock x:Name="ScoreNote" Style="{StaticResource Note}" TextAlignment="Center"/>
+                            </StackPanel>
+                          </Grid>
+                          <StackPanel x:Name="Parts" Margin="0,16,0,0"/>
+                          <TextBlock Text="Reliability is the lowest of these four, so one weakness can't hide behind the rest." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                        </StackPanel>
+                      </p:PixelBox>
+                      <StackPanel x:Name="Tips" Margin="0,16,0,0"/>
                       <StackPanel x:Name="Numbers">
-                        <p:PixelBox Style="{StaticResource Inset}" Padding="20,6" Margin="0,8,0,0"><StackPanel x:Name="Rows"/></p:PixelBox>
                         <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
                           <StackPanel>
                             <TextBlock Text="Reports per second" FontWeight="SemiBold"/>
-                            <TextBlock Text="A steady mouse stays on the dashed line. Gaps are moments you were not moving." Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                            <TextBlock Text="A steady mouse stays on the dashed line. Gaps are moments you were not moving. Click anywhere for a closer look." Style="{StaticResource Note}" Margin="0,0,0,8"/>
                             <Border x:Name="RateChart" Height="150"/>
                           </StackPanel>
                         </p:PixelBox>
                         <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
                           <StackPanel>
                             <TextBlock Text="Longest wait between two reports" FontWeight="SemiBold"/>
-                            <TextBlock Text="Spikes are the moments a report came late or not at all." Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                            <TextBlock Text="Spikes are the moments a report came late or not at all. Click a spike to see why." Style="{StaticResource Note}" Margin="0,0,0,8"/>
                             <Border x:Name="GapChart" Height="150"/>
+                          </StackPanel>
+                        </p:PixelBox>
+                        <p:PixelBox x:Name="Look" Style="{StaticResource Inset}" Margin="0,12,0,0">
+                          <StackPanel>
+                            <DockPanel>
+                              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="Earlier" Style="{StaticResource Plain}" Content="Earlier" Margin="12,0,8,0"/>
+                                <Button x:Name="Later" Style="{StaticResource Plain}" Content="Later"/>
+                              </StackPanel>
+                              <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Closer look" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="LookWhen" Style="{StaticResource Note}"/>
+                              </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="Each bar is one report, as tall as the wait before it. Bright bars came late. Hollow squares never came. Point at a bar for its details." Style="{StaticResource Note}" Margin="0,12,0,8"/>
+                            <Border x:Name="LookChart" Height="170"/>
+                            <DockPanel Margin="0,12,0,0">
+                              <TextBlock Text="Reports to show" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,6"/>
+                              <StackPanel x:Name="Zoom" Orientation="Horizontal"/>
+                            </DockPanel>
+                            <StackPanel x:Name="LookRows" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="WorstTitle" FontWeight="SemiBold" Margin="0,12,0,8"/>
+                            <WrapPanel x:Name="Worst"/>
+                          </StackPanel>
+                        </p:PixelBox>
+                        <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                          <StackPanel>
+                            <TextBlock Text="Where the reports went" FontWeight="SemiBold"/>
+                            <TextBlock Text="Every report that was due in the whole test." Style="{StaticResource Note}" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="Shares"/>
+                            <TextBlock Text="How long you wait for a report" FontWeight="SemiBold" Margin="0,16,0,2"/>
+                            <StackPanel x:Name="Waits"/>
+                            <TextBlock Text="This is how regularly reports reach Windows. It is not the delay from a click to the screen, which needs special hardware to measure." Style="{StaticResource Note}" Margin="0,10,0,0"/>
                           </StackPanel>
                         </p:PixelBox>
                       </StackPanel>
@@ -387,9 +452,10 @@
               <ListView x:Name="Runs" Background="Transparent" BorderThickness="0" SelectionMode="Single" FontSize="14">
                 <ListView.View>
                   <GridView AllowsColumnReorder="False">
-                    <GridViewColumn Header="When" Width="155" DisplayMemberBinding="{Binding WhenText}"/>
-                    <GridViewColumn Header="Mouse" Width="215" DisplayMemberBinding="{Binding Device}"/>
-                    <GridViewColumn Header="Note" Width="135" DisplayMemberBinding="{Binding Label}"/>
+                    <GridViewColumn Header="Score" Width="60" DisplayMemberBinding="{Binding Score}"/>
+                    <GridViewColumn Header="When" Width="150" DisplayMemberBinding="{Binding WhenText}"/>
+                    <GridViewColumn Header="Mouse" Width="190" DisplayMemberBinding="{Binding Device}"/>
+                    <GridViewColumn Header="Note" Width="110" DisplayMemberBinding="{Binding Label}"/>
                     <GridViewColumn Header="Rate" Width="85" DisplayMemberBinding="{Binding Rate}"/>
                     <GridViewColumn Header="Arrived" Width="75" DisplayMemberBinding="{Binding Delivered}"/>
                     <GridViewColumn Header="On time" Width="75" DisplayMemberBinding="{Binding OnTime}"/>

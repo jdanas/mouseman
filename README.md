@@ -8,7 +8,7 @@ The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), whic
 
 ## Download
 
-Get `MouseMan-1.0.0.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
+Get `MouseMan-1.1.0.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
 
 The app isn't signed, so Windows may say it protected your PC. If you trust it, choose **More info**, then **Run anyway**. You can also build it yourself, as below.
 
@@ -29,10 +29,10 @@ It builds with the C# compiler that is part of Windows 10 and 11, so there is no
 
 The checkup has three steps, and a side column shows your live polling rate and progress.
 
-- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, how many reports arrived, how many were on time, the longest wait, and whether late reports point to the mouse or to the PC.
+- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came.
 - **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
 - **Wheel**: finds steps that go against the direction you scroll.
-- **History**: every polling test is saved as a CSV in `Documents\MouseMan`. Click one to open it again.
+- **History**: every polling test is saved as a CSV in `Documents\MouseMan`. The list shows each score side by side, so you can compare mice. Click a test to open it again.
 
 It needs no admin rights, never goes online, and changes no settings.
 
@@ -40,16 +40,21 @@ It needs no admin rights, never goes online, and changes no settings.
 
 ## How a result is judged
 
-| Result | Reports arrived | On time | Freezes |
-|---|---|---|---|
-| Steady | 99.9% or more | 99% or more | 0 |
-| Good | 99% or more | 95% or more | 0 |
-| Uneven | 95% or more | 85% or more | up to 1 |
-| Unreliable | anything below that | | |
+Four things each get a mark from 0 to 10, and the reliability score is the lowest of them. That way one weakness can't hide behind the rest.
+
+| Result | Score | Delivery: reports that arrived | Timing: reports on time | Rhythm: evenness of the gaps | Freezes |
+|---|---|---|---|---|---|
+| Steady | 9 or more | 99.9% or more | 99% or more | 90% or more | 0 |
+| Good | 7 or more | 99% or more | 95% or more | 75% or more | 0 |
+| Uneven | 4 or more | 95% or more | 85% or more | 60% or more | up to 1 |
+| Unreliable | below 4 | anything below that | | | |
+
+A mouse that polls slower than the rate you picked is never better than Uneven, but its score still tells you how regular it was at the rate it did reach.
 
 These limits are our own choice, not a standard. They are in `Judge` in `src/Analyzer.cs`.
 
 - **On time** means within half a slot of when it was due. At 1,000 Hz a slot is 1 ms.
+- **Rhythm** is how far a typical gap between two reports is from the expected one. 100% means every gap is the same.
 - **Late or missing**: if the reports after a gap are squeezed together and the count works out, they were late. Otherwise they are missing.
 - **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after. Lifting the mouse looks the same.
 
@@ -68,7 +73,7 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - `src/Store.cs`: saved runs
 - `src/App.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
 - `src/Pixel.cs`, `src/Pixels.txt`: the pixel lettering, pictures and panels. Edit `Pixels.txt` to change a letter or picture
-- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, `--icon src/app.ico` redraws the program icon, and `--poster docs/poster.png` redraws the poster
+- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, `--render <folder> <run.csv>` draws a saved run, `--icon src/app.ico` redraws the program icon, and `--poster docs/poster.png` redraws the poster
 
 ## Look
 

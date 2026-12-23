@@ -18,6 +18,7 @@ namespace MouseMan
         public string Delivered { get; set; }
         public string OnTime { get; set; }
         public string LongestGap { get; set; }
+        public string Score { get; set; }
         public string Verdict { get; set; }
         public string WhenText { get { return When.ToString("d MMM yyyy, HH:mm"); } }
     }
@@ -30,6 +31,7 @@ namespace MouseMan
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         readonly string _folder;
+        readonly Dictionary<string, string> _scores = new Dictionary<string, string>();
 
         public Store(string folder) { _folder = folder; }
 
@@ -53,6 +55,7 @@ namespace MouseMan
                 Head(w, "expected_hz", run.ExpectedHz.ToString(Inv));
                 bool judged = r.Verdict != Verdict.NotEnough;
                 Head(w, "verdict", judged ? r.Verdict.ToString() : "Not enough movement");
+                Head(w, "score", judged ? Analyzer.Ten(r.Score) : "–");
                 Head(w, "rate", judged ? Analyzer.Num(r.RateHz) + " Hz" : "–");
                 Head(w, "delivered", judged ? Analyzer.Pct(r.DeliveredPct) : "–");
                 Head(w, "on_time", judged ? Analyzer.Pct(r.OnTimePct) : "–");
@@ -98,14 +101,25 @@ namespace MouseMan
                             Delivered = Get(h, "delivered"),
                             OnTime = Get(h, "on_time"),
                             LongestGap = Get(h, "longest_gap"),
+                            Score = h.ContainsKey("score") ? h["score"] : OldScore(path),
                             Verdict = Get(h, "verdict")
                         });
                     }
                 }
                 catch (IOException) { }
                 catch (FormatException) { }
+                catch (KeyNotFoundException) { }
             }
             return list.OrderByDescending(x => x.When).ToList();
+        }
+
+        /// <summary>Runs saved by 1.0.0 have no score yet. Works it out once, and leaves the file as it is.</summary>
+        string OldScore(string path)
+        {
+            string score;
+            if (_scores.TryGetValue(path, out score)) return score;
+            RunResult r = Analyzer.Analyze(Load(path));
+            return _scores[path] = r.Verdict == Verdict.NotEnough ? "–" : Analyzer.Ten(r.Score);
         }
 
         public static RunData Load(string path)
