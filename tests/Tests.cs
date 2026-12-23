@@ -14,6 +14,7 @@ namespace MouseMan
         {
             if (args.Length == 2 && args[0] == "--render") return Render.Pages(args[1]);
             if (args.Length == 2 && args[0] == "--icon") return Render.Icon(args[1]);
+            if (args.Length == 2 && args[0] == "--poster") return Poster.Draw(args[1]);
 
             Polling();
             Switches();

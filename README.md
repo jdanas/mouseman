@@ -2,11 +2,17 @@
 
 A small Windows app that checks whether your mouse really polls at the rate it should, and whether its buttons and wheel can be trusted.
 
-![The polling step, with example data](docs/polling.png)
+<img src="docs/poster.png" width="480" alt="MouseMan poster: a grid of 1,000 squares with 13 missing, and the words Your mouse skipped 13.">
 
 The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), which is free but closed source. MouseMan is written from scratch and shares no code, text or scoring with it.
 
-## Run it
+## Download
+
+Get `MouseMan-1.0.0.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
+
+The app isn't signed, so Windows may say it protected your PC. If you trust it, choose **More info**, then **Run anyway**. You can also build it yourself, as below.
+
+## Build it yourself
 
 ```powershell
 .\build.ps1
@@ -18,6 +24,8 @@ It builds with the C# compiler that is part of Windows 10 and 11, so there is no
 `.\build.ps1 -Test` also runs the tests, which feed made-up mice with known faults through the analysis.
 
 ## What it does
+
+![The polling step, with example data](docs/polling.png)
 
 The checkup has three steps, and a side column shows your live polling rate and progress.
 
@@ -60,7 +68,7 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - `src/Store.cs`: saved runs
 - `src/App.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
 - `src/Pixel.cs`, `src/Pixels.txt`: the pixel lettering, pictures and panels. Edit `Pixels.txt` to change a letter or picture
-- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, and `--icon src/app.ico` redraws the program icon
+- `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, `--icon src/app.ico` redraws the program icon, and `--poster docs/poster.png` redraws the poster
 
 ## Look
 
