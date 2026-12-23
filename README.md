@@ -8,7 +8,7 @@ The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), whic
 
 ## Download
 
-Get `MouseMan-1.2.0.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
+Get `MouseMan-1.1.1.zip` from [Releases](https://github.com/jdanas/mouseman/releases/latest), unzip it and open `MouseMan.exe`. It needs 64-bit Windows 10 or 11.
 
 The app isn't signed, so Windows may say it protected your PC. If you trust it, choose **More info**, then **Run anyway**. You can also build it yourself, as below.
 
