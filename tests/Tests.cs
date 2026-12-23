@@ -370,11 +370,32 @@ namespace MouseMan
                 run.Label = "front port";
                 RunResult r = Analyzer.Analyze(run);
                 string path = store.Save(run, r);
+                Check("the file is named after the mouse", path.EndsWith(" Mouse, with = signs.csv"), path);
+                foreach (var name in new[] { new[] { "A/B: \"Pro\" <2.4G>?", " A B Pro 2.4G.csv" }, new[] { new string('x', 59) + " long", " " + new string('x', 59) + ".csv" }, new[] { "", ".csv" } })
+                {
+                    string other = store.Save(new RunData { Device = name[0], When = new DateTime(2026, 1, 2, 15, 4, 5), DurationSec = 1 }, new RunResult { Verdict = Verdict.NotEnough });
+                    Check("a mouse called '" + name[0] + "' gets a valid file name", Path.GetFileName(other) == "2026-01-02 15-04-05" + name[1], other);
+                    File.Delete(other);
+                }
+                string own = store.Save(new RunData { Device = "Receiver", Name = "My mouse", When = new DateTime(2026, 1, 2, 15, 4, 5), DurationSec = 1 }, new RunResult { Verdict = Verdict.NotEnough });
+                Check("your own name for a mouse is in the file name", own.EndsWith(" My mouse.csv"), own);
+                File.Delete(own);
                 File.WriteAllText(Path.Combine(dir, "other.csv"), "a,b\n1,2\n");
                 var list = store.List();
                 Check("history lists the run and skips other files", list.Count == 1 && list[0].Device == run.Device && list[0].Label == "front port" && list[0].Rate == "1,000 Hz", list.Count.ToString());
                 RunResult again = Analyzer.Analyze(Store.Load(path));
                 Check("a reopened run gives the same result", Show(again) == Show(r), Show(again));
+
+                var m = new MainScreen(store);
+                m.ShowResult(run, r);
+                string picture = Path.ChangeExtension(path, ".png");
+                m.SaveCharts(picture);
+                System.Windows.Media.Imaging.BitmapFrame png;
+                using (var f = File.OpenRead(picture))
+                    png = System.Windows.Media.Imaging.BitmapFrame.Create(f, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                // Three charts of 150, 150 and 170 high and what is written around them, at double size.
+                Check("the charts are saved as a picture", png.PixelWidth == 1520 && png.PixelHeight > 2 * 470, png.PixelWidth + " x " + png.PixelHeight);
+                Check("the history does not list the picture", store.List().Count == 1, store.List().Count.ToString());
             }
             finally
             {

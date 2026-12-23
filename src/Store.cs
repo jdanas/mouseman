@@ -64,7 +64,7 @@ namespace MouseMan
         public string Save(RunData run, RunResult r)
         {
             Directory.CreateDirectory(_folder);
-            string path = Path.Combine(_folder, run.When.ToString("yyyy-MM-dd HH-mm-ss", Inv) + ".csv");
+            string path = Path.Combine(_folder, FileName(run.When, run.Name, run.Device) + ".csv");
             using (var w = new StreamWriter(path, false, new UTF8Encoding(false)))
             {
                 Head(w, "when", run.When.ToString("o", Inv));
@@ -91,6 +91,15 @@ namespace MouseMan
                 }
             }
             return path;
+        }
+
+        /// <summary>When it was and which mouse it was, by the user's own name if there is one, without the characters Windows does not allow in a name.</summary>
+        static string FileName(DateTime when, string name, string device)
+        {
+            string[] parts = (string.IsNullOrEmpty(name) ? device ?? "" : name).Split(Path.GetInvalidFileNameChars().Concat(new[] { ' ' }).ToArray(), StringSplitOptions.RemoveEmptyEntries);
+            string mouse = string.Join(" ", parts);
+            if (mouse.Length > 60) mouse = mouse.Substring(0, 60);
+            return (when.ToString("yyyy-MM-dd HH-mm-ss", Inv) + " " + mouse).TrimEnd(' ', '.');
         }
 
         static void Head(TextWriter w, string key, string value)
@@ -147,7 +156,7 @@ namespace MouseMan
         public void SaveCheck(CheckRecord c)
         {
             Directory.CreateDirectory(_folder);
-            if (c.Path == null) c.Path = Path.Combine(_folder, c.When.ToString("yyyy-MM-dd HH-mm-ss", Inv) + " " + c.Kind + ".csv");
+            if (c.Path == null) c.Path = Path.Combine(_folder, FileName(c.When, c.Name, c.Device) + " " + c.Kind + ".csv");
             using (var w = new StreamWriter(c.Path, false, new UTF8Encoding(false)))
             {
                 // Not "when", which marks a polling test.

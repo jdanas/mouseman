@@ -35,6 +35,7 @@ namespace MouseMan
             Shot(m, dir, "2-good");
             m.ShowResult(bad, Analyzer.Analyze(bad));
             Shot(m, dir, "3-bad");
+            m.SaveCharts(Path.Combine(dir, "3-bad-charts.png"));
 
             var b = new ButtonStats[5];
             for (int i = 0; i < 5; i++) b[i] = new ButtonStats();
