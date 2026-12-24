@@ -61,6 +61,25 @@ namespace MouseMan
 
         public string Folder { get { return _folder; } }
 
+        string SettingsPath { get { return Path.Combine(_folder, "settings.txt"); } }
+
+        /// <summary>Whether dark mode was on last time.</summary>
+        public bool Dark
+        {
+            get
+            {
+                try { return File.Exists(SettingsPath) && File.ReadAllLines(SettingsPath).Contains("theme=dark"); }
+                catch (IOException) { return false; }
+                catch (UnauthorizedAccessException) { return false; }
+            }
+        }
+
+        public void SaveDark(bool dark)
+        {
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(SettingsPath, "theme=" + (dark ? "dark" : "cherry") + Environment.NewLine);
+        }
+
         public string Save(RunData run, RunResult r)
         {
             Directory.CreateDirectory(_folder);

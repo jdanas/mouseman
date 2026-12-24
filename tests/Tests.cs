@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 
 namespace MouseMan
 {
@@ -13,6 +15,7 @@ namespace MouseMan
         static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--render") return Render.Pages(args[1]);
+            if (args.Length == 2 && args[0] == "--render-dark") { Pixel.Dark = true; return Render.Pages(args[1]); }
             if (args.Length == 3 && args[0] == "--render") return Render.Run(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--review") return Render.ReviewOf(args[1], args[2]);
             if (args.Length == 2 && args[0] == "--icon") return Render.Icon(args[1]);
@@ -24,6 +27,8 @@ namespace MouseMan
             OldFiles();
             Clicking();
             Reviews();
+            Travel();
+            Looks();
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;
@@ -33,6 +38,55 @@ namespace MouseMan
         {
             if (ok) _passed++; else _failed++;
             Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what + (ok ? "" : "   got: " + got));
+        }
+
+        static Color Colour(Brush b) { return ((SolidColorBrush)b).Color; }
+
+        /// <summary>The two themes, and the mouse that moves.</summary>
+        static void Looks()
+        {
+            Console.WriteLine();
+            Console.WriteLine("Looks");
+            string dir = Path.Combine(Path.GetTempPath(), "MouseManLooks" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new Store(dir);
+                Check("a new user gets Cherry Classic", !store.Dark && !Pixel.Dark, store.Dark.ToString());
+                var m = new MainScreen(store);
+                Color day = Colour(m.Window.Background);
+                var ink = Colour(m.Window.Foreground);
+                Pixel.Dark = true;
+                Check("dark mode recolours a page that is already open", day == Color.FromRgb(0xFF, 0xF0, 0xD4) && Colour(m.Window.Background) == Color.FromRgb(0x0C, 0x0C, 0x0C)
+                    && Colour(m.Window.Foreground) != ink, day + " " + Colour(m.Window.Background));
+                Pixel.Dark = false;
+                Check("and back", Colour(m.Window.Background) == day, Colour(m.Window.Background).ToString());
+                var box = (System.Windows.Controls.CheckBox)m.Window.FindName("DarkMode");
+                box.IsChecked = true;
+                Check("the switch turns dark mode on, and the choice is kept", Pixel.Dark && new Store(dir).Dark, Pixel.Dark + " " + new Store(dir).Dark);
+                box.IsChecked = false;
+                Check("and off again", !Pixel.Dark && !new Store(dir).Dark, Pixel.Dark + " " + new Store(dir).Dark);
+                Check("the history skips the settings", store.List().Count == 0, store.List().Count.ToString());
+            }
+            finally
+            {
+                Pixel.Dark = false;
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+
+            var mouse = new Mascot();
+            mouse.Pour(9.6);
+            double full = mouse.Level;
+            Check("a steady mouse is full", mouse.Mood == Verdict.Steady && full > 0.85, mouse.Mood + " " + full);
+            mouse.Pour(2);
+            Check("an unreliable one has gone flat", mouse.Mood == Verdict.Unreliable && mouse.Level < full / 3, mouse.Mood + " " + mouse.Level);
+            for (int i = 0; i < 400; i++) mouse.Tick();
+            Check("a mouse that shows a score stays awake", !mouse.Asleep, "asleep");
+            mouse.Moved(5);
+            Check("a mouse that is moved is awake", !mouse.Asleep, "asleep");
+            for (int i = 0; i < 400; i++) mouse.Tick();
+            Check("left alone it falls asleep", mouse.Asleep, "awake");
+            mouse.Press("L");
+            Check("a click wakes it", !mouse.Asleep, "asleep");
         }
 
         // ---- made-up mice ----
@@ -355,6 +409,276 @@ namespace MouseMan
             w = new WheelStats();
             w.Step(-120, 0); w.Step(-120, 40); w.Step(120, 600); w.Step(120, 640); w.Step(-120, 1200);
             Check("changing direction on purpose is not a jump", w.Jumps == 0, w.Jumps.ToString());
+        }
+
+        // ---- magnetic buttons ----
+
+        /// <summary>A Keychron's answer to "how far are the buttons pressed", byte by byte as its software reads it.</summary>
+        public static byte[] TravelAnswer(int left, int right, bool magnetic = true)
+        {
+            var b = new byte[64];
+            b[0] = 0xB4; b[1] = 0x65; b[2] = 2;
+            for (int i = 0; i < 2; i++)
+            {
+                int at = 3 + 22 * i;
+                b[at] = (byte)(2 * i);
+                b[at + 5] = (byte)(25 + 20 * i);                    // actuation
+                b[at + 7] = (byte)(15 + 20 * i);
+                b[at + 10] = (byte)(i == 0 ? left : right);
+                b[at + 12] = (byte)((i == 0 ? 0x10 : 0) | (magnetic ? 2 : 1));
+                b[at + 13] = 10; b[at + 15] = 15;                   // rapid trigger, on for the left button
+            }
+            return b;
+        }
+
+        static byte[] Hex(string s) { return Array.ConvertAll(s.Split(' '), x => Convert.ToByte(x, 16)); }
+
+        /// <summary>A made-up mouse on the other end of the line, which answers as its rule says.</summary>
+        class FakeMouse : Stream
+        {
+            readonly System.Collections.Concurrent.BlockingCollection<byte[]> _out = new System.Collections.Concurrent.BlockingCollection<byte[]>();
+            public readonly List<string> Asked = new List<string>();
+            public Action<FakeMouse, byte[]> Rule;
+            public int Travel;
+            public bool Gone;
+
+            public void Say(byte[] report)
+            {
+                Array.Resize(ref report, 64);
+                _out.Add(report);
+            }
+
+            public override void Write(byte[] b, int offset, int count)
+            {
+                if (Gone) throw new IOException("unplugged");
+                lock (Asked) Asked.Add(count + ":" + BitConverter.ToString(b, 0, 7));
+                Rule(this, b);
+            }
+
+            public override int Read(byte[] b, int offset, int count)
+            {
+                byte[] r = _out.Take();
+                Array.Copy(r, 0, b, offset, Math.Min(r.Length, count));
+                return Math.Min(r.Length, count);
+            }
+
+            public override bool CanRead { get { return true; } }
+            public override bool CanWrite { get { return true; } }
+            public override bool CanSeek { get { return false; } }
+            public override long Length { get { throw new NotSupportedException(); } }
+            public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin s) { throw new NotSupportedException(); }
+            public override void SetLength(long v) { throw new NotSupportedException(); }
+        }
+
+        static FakeMouse Keychron(int version, int flags)
+        {
+            return new FakeMouse { Rule = (m, b) =>
+            {
+                m.Say(new byte[] { 0xB4, 0xE2, 0, 1, 0, 80 });      // something nobody asked for
+                var a = new byte[64];
+                a[0] = 0xB4; a[1] = b[1];
+                if (b[0] == 0xB5 && b[1] == 2) { a[2] = (byte)version; if (version >= 6) a[13] = (byte)flags; }
+                else if (b[0] == 0xB3 && b[1] == 6) a[54] = (byte)flags;
+                else if (b[0] == 0xB3 && b[1] == 0x65) a = TravelAnswer(m.Travel++ % 66, 0);
+                else return;
+                m.Say(a);
+            } };
+        }
+
+        /// <summary>Lets the reader loose on a made-up mouse until it says something or enough samples came.</summary>
+        static string Follow(FakeMouse mouse, TravelDriver driver, int wanted, bool unplug)
+        {
+            var said = new List<string>();
+            var done = new System.Threading.ManualResetEvent(false);
+            int samples = 0;
+            var link = new MouseLink { Path = "fake", Name = "Fake", Id = "3434:D086", InLength = 64, OutLength = 64, Driver = driver, Open = () => mouse };
+            var r = new TravelReader(() => new List<MouseLink> { link });
+            r.Changed += (s, l) => { lock (said) said.Add(s.ToString()); if (s != TravelStatus.Live) done.Set(); };
+            r.Sampled += (ms, b) => { if (++samples == wanted) { if (unplug) mouse.Gone = true; else done.Set(); } };
+            r.Start();
+            bool intime = done.WaitOne(10000);
+            r.Stop();
+            lock (said) return (intime ? "" : "too late ") + string.Join(",", said.ToArray()) + " " + samples;
+        }
+
+        /// <summary>
+        /// Someone presses left slowly six times and then right, while an unknown mouse sends reports every
+        /// so many ms. Returns what the finder makes of it. The report is written from both depths, 0 to 1.
+        /// </summary>
+        static DepthFinder Listen(double every, Func<double, double, double, byte[]> report)
+        {
+            var f = new DepthFinder();
+            var down = new bool[2];
+            for (double ms = 0; ms < 26000; ms += 1)
+            {
+                double[] depth = { 0, 0 };
+                int turn = (int)(ms / 2000);
+                double at = ms % 2000;
+                if (turn < 12 && at > 700 && at < 1700) depth[turn / 6] = (0.8 + 0.03 * (turn % 6)) * Math.Sin((at - 700) / 1000 * Math.PI);
+                for (int i = 0; i < 2; i++)
+                    if (depth[i] >= 0.4 != down[i]) { down[i] = !down[i]; f.Click(i == 1, down[i], ms); }
+                if (ms % every == 0) { byte[] b = report(ms, depth[0], depth[1]); if (b != null) f.Hear("x", ms, b); }
+            }
+            return f;
+        }
+
+        static string Show(DepthFinder.Field f) { return f == null ? "nothing" : f.At + "/" + f.Size + " rest " + f.Rest + " deep " + f.Deep + " clicks " + f.Percent(f.Clicks) + "%"; }
+
+        static void Travel()
+        {
+            Console.WriteLine("Magnetic buttons");
+            List<ButtonTravel> b = KeychronDriver.Read(TravelAnswer(42, 7));
+            Check("Keychron: both buttons are read", b.Count == 2 && !b[0].Right && b[0].Scale.Text(b[0].Travel) == "0.42 mm" && b[0].Actuation == 250 && b[1].Right && b[1].Travel == 70 && b[1].Actuation == 450, b.Count.ToString());
+            Check("Keychron: rapid trigger is read", b[0].Rapid == "On" && b[0].RapidNote == "lets go 0.15 mm up, clicks again 0.10 mm down" && b[1].Rapid == "Off", b[0].RapidNote);
+            Check("Keychron: a button in optical mode is told apart", b[0].NoDepth == null && KeychronDriver.Read(TravelAnswer(0, 0, false))[0].NoDepth != null, "");
+            Check("Keychron: travel never goes past the end", KeychronDriver.Read(TravelAnswer(200, 0))[0].Travel == 650, "");
+            var cut = new byte[30];
+            Array.Copy(TravelAnswer(42, 7), cut, 30);
+            Check("Keychron: an answer that is cut short gives what is whole", KeychronDriver.Read(cut).Count == 1, "");
+            Check("Keychron: no answer gives nothing", KeychronDriver.Read(null).Count == 0 && KeychronDriver.Read(new byte[64]).Count == 0, "");
+            Check("Keychron: levels match its software", KeychronDriver.Level(4) == 0 && KeychronDriver.Level(5) == 1 && KeychronDriver.Level(10) == 1 && KeychronDriver.Level(25) == 4 && KeychronDriver.Level(65) == 12, "");
+
+            FakeMouse mouse = Keychron(6, 0x40);
+            string got = Follow(mouse, new KeychronDriver(), 5, false);
+            Check("Keychron: a magnetic mouse is followed", got.StartsWith("Live ") && !got.EndsWith(" 0"), got);
+            Check("Keychron: it is only ever asked to report", mouse.Asked.TrueForAll(a => a.StartsWith("64:B5-02-00") || a.StartsWith("64:B3-06-00") || a.StartsWith("64:B3-65-00")), string.Join(" ", mouse.Asked.ToArray()));
+            got = Follow(Keychron(5, 0x08), new KeychronDriver(), 5, false);
+            Check("Keychron: an older mouse is followed too", got.StartsWith("Live "), got);
+            mouse = Keychron(6, 0);
+            got = Follow(mouse, new KeychronDriver(), 1, false);
+            Check("Keychron: a mouse with ordinary switches is left alone", got == "NotMagnetic 0" && !mouse.Asked.Exists(a => a.StartsWith("64:B3-65")), got);
+            got = Follow(Keychron(6, 0x20), new KeychronDriver(), 1, false);
+            Check("Keychron: a mouse that only works by light is named as such", got == "OpticalOnly 0", got);
+            got = Follow(Keychron(6, 0x40), new KeychronDriver(), 3, true);
+            Check("pulling the plug is noticed", got == "Live,Silent 3", got);
+
+            // These three reports came from a real Starlight X.
+            var fm = new FinalmouseDriver();
+            byte[] mode = Hex("02 08 1F 06 01 01 00 02 02 02"), set = Hex("02 0A 35 08 0A 00 0A 00 DC 00 DC 00");
+            byte[] pressed = Hex("02 12 1E 10 00 00 D5 02 01 01 00 01 CF 00 0A 01 00 00");
+            Array.Resize(ref pressed, 64);
+            fm.Read(mode); fm.Read(set);
+            b = fm.Read(pressed);
+            Check("Finalmouse: depth and settings are read", b.Count == 2 && !b[1].Right && b[1].Travel == 725 && b[1].Actuation == 100 && b[1].Rapid == "On" && b[1].RapidNote == "sensitivity 0.22 mm" && b[0].Right && b[0].Travel == 0,
+                b.Count == 2 ? b[1].Travel + " " + b[1].Actuation + " " + b[1].RapidNote : b.Count.ToString());
+            Check("Finalmouse: its battery is not a depth", fm.Read(Hex("02 05 26 03 2C 04 0F")).Count == 0 && fm.Read(Hex("02 12 1E 10 00")).Count == 0, "");
+            mouse = new FakeMouse { Rule = (m, q) =>
+            {
+                if (q[2] == 0x9F) m.Say(mode); else if (q[2] == 0xB5) m.Say(set);
+                else if (q[2] == 0x9D && q[4] != 0) for (int i = 0; i < 5; i++) m.Say(pressed);
+            } };
+            got = Follow(mouse, new FinalmouseDriver(), 5, false);
+            Check("Finalmouse: the mouse is followed", got.StartsWith("Live "), got);
+            Check("Finalmouse: it is only ever asked to report", mouse.Asked.TrueForAll(a => a.StartsWith("64:01-02-9F-00") || a.StartsWith("64:01-02-B5-00") || a.StartsWith("64:01-04-9D-02")), string.Join(" ", mouse.Asked.ToArray()));
+
+            Action<FakeMouse, byte[]> logitech = (m, q) =>
+            {
+                byte[] a = { 0x11, q[1], q[2], q[3], 0, 0, 0, 0 };
+                if (q[2] == 0) a[4] = 9;
+                else if (q[3] >> 4 == 0) { a[5] = 2; a[6] = 10 << 2; a[7] = 5 << 2; }
+                else if (q[3] >> 4 == 2) { a[5] = 4 << 2; a[6] = 3 << 2 | 1; }
+                m.Say(a);
+                if (q[2] == 9 && q[3] >> 4 == 3) m.Say(new byte[] { 0x11, q[1], 9, 0, 7, 0 });
+            };
+            ButtonTravel lg = null;
+            var link = new MouseLink { InLength = 64, OutLength = 64, Open = () => new FakeMouse { Rule = logitech } };
+            var stop = new System.Threading.ManualResetEvent(false);
+            using (var talk = new MouseTalk(link, stop)) new LogitechDriver().Follow(talk, link, x => { if (x[0].Travel > 0) { lg = x[0]; stop.Set(); } });
+            Check("Logitech: depth and settings are read", lg != null && lg.Travel == 7 && lg.Scale.Text(7) == "7 of 10" && lg.Actuation == 4 && lg.Rapid == "On" && lg.RapidNote == "sensitivity 3", lg == null ? "nothing" : lg.Travel + " " + lg.RapidNote);
+            got = Follow(new FakeMouse { Rule = (m, q) => m.Say(new byte[] { 0x11, q[1], q[2], q[3], 0 }) }, new LogitechDriver(), 1, false);
+            Check("Logitech: other devices are passed over", got == "NoMouse 0", got);
+
+            // Mice nobody told us about, each with its own idea of a report.
+            DepthFinder f = Listen(10, (ms, l, r) => new byte[] { 7, 1, (byte)(ms / 10), (byte)(l * 200), (byte)(r * 200), 90 });
+            Check("unknown: one byte per button is found", f.Find(false) != null && f.Find(false).At == 3 && f.Find(false).Size == 1 && f.Find(true) != null && f.Find(true).At == 4, Show(f.Find(false)) + ", " + Show(f.Find(true)));
+            Check("unknown: the click point is measured", Math.Abs(f.Find(false).Percent(f.Find(false).Clicks) - 43) <= 3, Show(f.Find(false)));
+            f = Listen(50, (ms, l, r) => { int x = (int)(l * 3000), y = (int)(r * 3000); return new byte[] { 2, 9, 0x1E, (byte)x, (byte)(x >> 8), (byte)y, (byte)(y >> 8) }; });
+            Check("unknown: two bytes per button are found", f.Find(false) != null && f.Find(false).At == 3 && f.Find(false).Size == 2 && f.Find(true) != null && f.Find(true).At == 5 && f.Find(true).Size == 2, Show(f.Find(false)) + ", " + Show(f.Find(true)));
+            f = Listen(20, (ms, l, r) => { int x = 40000 - (int)(l * 9000), y = 40000 - (int)(r * 9000); return new byte[] { 2, (byte)(x >> 8), (byte)x, (byte)(y >> 8), (byte)y }; });
+            Check("unknown: counting down, high byte first, is found", f.Find(false) != null && f.Find(false).At == 1 && f.Find(false).Size == -2 && f.Find(true) != null && f.Find(true).At == 3, Show(f.Find(false)) + ", " + Show(f.Find(true)));
+            f = Listen(10, (ms, l, r) => ms % 1000 == 0 ? new byte[] { 2, 0x26, 3, 60, 0 } : new byte[] { 2, 0x1E, 4, (byte)(l * 60), (byte)(r * 60) });
+            Check("unknown: other reports in between do no harm", f.Find(false) != null && f.Find(false).At == 3, Show(f.Find(false)));
+            double lastL = 0;
+            f = Listen(20, (ms, l, r) => { bool say = l > 0 || lastL > 0; lastL = l; return say ? new byte[] { 0x11, 1, 9, 0, (byte)Math.Round(l * 10), 0 } : null; });
+            Check("unknown: a mouse that is silent at rest is found", f.Find(false) != null && f.Find(false).At == 4, Show(f.Find(false)));
+            var rnd = new Random(5);
+            bool quick = false;
+            f = Listen(100, (ms, l, r) =>
+            {
+                int x = (int)(l * 1000) + rnd.Next(4), y = (int)(r * 1000) + rnd.Next(4);
+                return new byte[] { 2, 0x12, 0x1E, 16, (byte)y, (byte)(y >> 8), (byte)x, (byte)(x >> 8), 1, 1, (byte)(r > 0.4 ? 1 : 0), (byte)(l > 0.4 ? 1 : 0), 0xCF, 0, 0xCD, 0 };
+            });
+            Check("unknown: a Starlight X would be found without knowing it", f.Find(false) != null && f.Find(false).At == 6 && f.Find(false).Size == 2 && f.Find(true) != null && f.Find(true).At == 4, Show(f.Find(false)) + ", " + Show(f.Find(true)));
+            f = Listen(10, (ms, l, r) => new byte[] { 2, (byte)(ms / 10), (byte)(ms / 2560), (byte)(80 - ms / 2000), (byte)rnd.Next(256), (byte)(l > 0.4 ? 1 : r > 0.4 ? 2 : 0), (byte)(l > 0.4 ? 200 : 0) });
+            Check("unknown: ordinary switches, clocks, batteries and noise are no depth", f.Find(false) == null && f.Find(true) == null, Show(f.Find(false)) + ", " + Show(f.Find(true)));
+            f = new DepthFinder();
+            string wrong = "";
+            for (int n = 0, ms = 0; n < 300; n++)
+            {
+                // Someone just clicking away on ordinary switches, slow and fast. It is asked after each click.
+                int hold = 30 + rnd.Next(400), gap = 30 + rnd.Next(600);
+                for (int i = 0; i < hold + gap; i++, ms++)
+                {
+                    if (i == 0 || i == hold) f.Click(false, i == 0, ms);
+                    if (ms % 8 == 0) f.Hear("x", ms, new byte[] { 2, (byte)(ms / 8), (byte)(ms / 2048), (byte)rnd.Next(256), (byte)(i < hold ? 1 : 0), (byte)rnd.Next(12) });
+                }
+                if (f.Find(false) != null) wrong = "click " + n + ": " + Show(f.Find(false));
+            }
+            Check("unknown: clicking away on ordinary switches never gives a depth", wrong == "", wrong);
+            f = new DepthFinder();
+            for (int ms = 0; ms < 14000; ms++)
+            {
+                bool fast = ms < 3000;
+                double at = ms % (fast ? 150 : 2000), depth = fast ? Math.Max(0, Math.Sin(at / 150 * 2 * Math.PI)) : at > 700 && at < 1700 ? Math.Sin((at - 700) / 1000 * Math.PI) : 0;
+                bool is_ = depth >= 0.4;
+                if (is_ != quick) { quick = is_; f.Click(false, is_, ms); }
+                if (ms % 10 == 0) f.Hear("x", ms, new byte[] { 2, 1, (byte)(depth * 200), 0 });
+            }
+            Check("unknown: quick clicks before the slow ones do no harm", f.Find(false) != null && f.Find(false).At == 2, Show(f.Find(false)));
+            f = Listen(10, (ms, l, r) => new byte[] { 2, 1, (byte)(l * 200), 0 });
+            Check("unknown: a depth belongs to one button only", f.Find(false) != null && f.Find(true) == null, Show(f.Find(true)));
+
+            var screen = new MainScreen(new Store(Path.Combine(Path.GetTempPath(), "MouseMan-none")));
+            Func<string, string> text = n => { screen.MoveTravelCharts(100); return ((PixelText)screen.Window.FindName(n)).Text; };
+            screen.OnTravelButtons("3434:D086", 1, 0);
+            screen.ShowTravelStatus(TravelStatus.Live, new MouseLink { Name = "Fake HE", Id = "3434:D086" });
+            screen.OnTravelButtons("046D:C08B", 1, 10);
+            screen.ShowTravel(20, KeychronDriver.Read(TravelAnswer(42, 0)));
+            Check("clicks of another mouse do not count", text("LeftTravelState") == "Not pressed", text("LeftTravelState"));
+            screen.OnTravelButtons("3434:D086", 1, 30);
+            Check("the page shows depth and click", text("LeftTravelFigure") == "0.42" && text("LeftTravelState") == "Pressed" && text("RightTravelState") == "Not pressed", text("LeftTravelFigure") + " " + text("LeftTravelState"));
+            screen.OnTravelButtons("3434:D086", 2, 90);
+            Check("letting go is shown", text("LeftTravelState") == "Not pressed", text("LeftTravelState"));
+
+            var c = new ClickTiming();
+            c.Release(5);
+            Check("on/off: a release without a press is nothing", c.Clicks == 0 && double.IsNaN(c.Last) && double.IsNaN(c.Held(9)), "");
+            c.Press(100); c.Release(180); c.Press(220); c.Release(250); c.Press(900);
+            Check("on/off: presses and gaps are timed", c.Clicks == 3 && c.ShortestPress == 30 && c.ShortestGap == 40 && c.Last == 30 && c.Held(960) == 60, c.ShortestPress + " " + c.ShortestGap);
+            Check("on/off: clicks per second fade, the best stays", c.PerSecond(1000) == 3 && c.PerSecond(1150) == 2 && c.PerSecond(3000) == 0 && c.Best == 3, c.Best.ToString());
+            c.Reset(); c.Release(5000);
+            Check("on/off: a press from before the reset is not counted", c.Clicks == 0 && double.IsNaN(c.ShortestPress) && !c.Down, c.ShortestPress.ToString());
+            c.Press(6000);
+            Check("on/off: nor is the gap after it", double.IsNaN(c.ShortestGap), c.ShortestGap.ToString());
+            c.Press(7000); c.Release(7000);
+            Check("on/off: a missed release and a press without length give no times", double.IsNaN(c.ShortestGap) && double.IsNaN(c.ShortestPress) && c.Clicks == 2, "");
+
+            Func<string, Visibility> seen = n => ((FrameworkElement)screen.Window.FindName(n)).Visibility;
+            Func<string, string> plain = n => ((System.Windows.Controls.TextBlock)screen.Window.FindName(n)).Text;
+            screen.ShowTravelStatus(TravelStatus.NoMouse, null);
+            Check("on/off: shown when there is no depth", seen("TravelBody") == Visibility.Visible && seen("ListenBox") == Visibility.Visible && seen("OtherMouse") == Visibility.Collapsed && text("LeftTravelFigure") == "-", text("LeftTravelFigure"));
+            screen.OnTravelButtons("1111:2222", 1, 10, "Any mouse");
+            Check("on/off: any mouse will do", text("LeftTravelState") == "Pressed" && text("LeftTravelFigure") == "90" && plain("TravelWho") == "On and off only: Any mouse", text("LeftTravelFigure") + " " + plain("TravelWho"));
+            screen.OnTravelButtons("1111:2222", 2, 55, "Any mouse");
+            screen.ShowTravelStatus(TravelStatus.NoMouse, null);
+            Check("on/off: looking for mice again keeps what was measured", text("LeftTravelFigure") == "45" && text("LeftTravelState") == "Not pressed", text("LeftTravelFigure"));
+            screen.OnTravelButtons("3333:4444", 4, 60, "Other mouse");
+            Check("on/off: another mouse starts its own", text("LeftTravelFigure") == "-" && text("RightTravelState") == "Pressed" && plain("TravelWho").EndsWith("Other mouse"), text("LeftTravelFigure"));
+            screen.ShowTravelStatus(TravelStatus.Live, new MouseLink { Name = "Fake HE", Id = "3434:D086" });
+            screen.ShowTravel(90, KeychronDriver.Read(TravelAnswer(42, 0)));
+            Check("a mouse with a depth takes over", text("LeftTravelFigure") == "0.42" && text("RightTravelState") == "Not pressed" && seen("ListenBox") == Visibility.Collapsed && seen("TravelWho") == Visibility.Collapsed, text("LeftTravelFigure"));
         }
 
         static void Saving()

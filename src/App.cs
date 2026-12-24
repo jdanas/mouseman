@@ -26,7 +26,9 @@ namespace MouseMan
         static void Main()
         {
             var app = new Application();
-            app.Run(new MainScreen(Store.Default()).Window);
+            Store store = Store.Default();
+            Pixel.Dark = store.Dark;
+            app.Run(new MainScreen(store).Window);
         }
     }
 
@@ -69,6 +71,8 @@ namespace MouseMan
         List<SavedRun> _runs = new List<SavedRun>();
         Verdict? _polling;
         bool _dirty;
+        readonly Mascot _mascot;        // the one that follows the mouse in your hand
+        string _held = "";              // its buttons that are down, as letters
         int _wheelLit;                  // refreshes left to keep the wheel lit after a step
 
         public MainScreen(Store store)
@@ -79,12 +83,17 @@ namespace MouseMan
                 // The tests are a separate program with the same parts in it, so the name differs there.
                 Window = (Window)XamlReader.Parse(r.ReadToEnd().Replace("assembly=MouseMan", "assembly=" + me.GetName().Name));
             Window.Icon = Picture("icon", 4);
+            var dark = Get<CheckBox>("DarkMode");
+            dark.IsChecked = Pixel.Dark;
+            dark.Checked += delegate { SwitchTheme(true); };
+            dark.Unchecked += delegate { SwitchTheme(false); };
 
             Get<Border>("RateChart").Child = _rateChart;
             Get<Border>("GapChart").Child = _gapChart;
             Get<Border>("LookChart").Child = _lookChart;
             Get<Border>("SpreadChart").Child = _spreadChart;
             SetUpReview();
+            SetUpActuation();
             foreach (Chart c in new[] { _rateChart, _gapChart })
                 c.Picked += (from, to) =>
                 {
@@ -100,6 +109,7 @@ namespace MouseMan
             Options("Duration", new[] { 10, 30, 60 }, 10, v => v + " s", v => _duration = v);
 
             Get<RadioButton>("TabCheckup").Checked += delegate { ShowPage("PageCheckup"); };
+            Get<RadioButton>("TabActuation").Checked += delegate { ShowPage("PageActuation"); StartTravel(); };
             Get<RadioButton>("TabHistory").Checked += delegate { RefreshHistory(); ShowPage("PageHistory"); };
             Get<RadioButton>("TabReview").Checked += delegate { ShowPage("PageReview"); RefreshReview(); };
             Get<Button>("Next3").Click += delegate { Get<RadioButton>("TabReview").IsChecked = true; };
@@ -108,6 +118,10 @@ namespace MouseMan
                 if (_liveName != null) _names[_liveName] = Get<TextBox>("MouseName").Text.Trim();
             };
             Window.Closing += delegate { SaveChecks(); };
+            _mascot = Get<Mascot>("LiveMascot");
+            Window.StateChanged += delegate { Mascot.Resting = _capture != null || Window.WindowState == WindowState.Minimized; };
+            // A button let go in another program is not reported here.
+            Window.Deactivated += delegate { _held = ""; _mascot.Press(""); };
             for (int i = 1; i <= 3; i++)
             {
                 int step = i;
@@ -137,8 +151,7 @@ namespace MouseMan
             Window.SourceInitialized += delegate
             {
                 _handle = new WindowInteropHelper(Window).Handle;
-                int dark = 1;
-                DwmSetWindowAttribute(_handle, 20, ref dark, 4);
+                PaintFrame();
                 HwndSource.FromHwnd(_handle).AddHook(Hook);
                 RawInput.Listen(_handle, false);
             };
@@ -150,6 +163,32 @@ namespace MouseMan
             };
             _live.Start();
         }
+
+        void SwitchTheme(bool dark)
+        {
+            Pixel.Dark = dark;
+            PaintFrame();
+            try { _store.SaveDark(dark); }
+            catch (Exception e)
+            {
+                // It still works until the app is closed.
+                if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+            }
+        }
+
+        /// <summary>The title bar, which Windows draws. Windows 10 knows only light and dark, and ignores the colours.</summary>
+        void PaintFrame()
+        {
+            if (_handle == IntPtr.Zero) return;
+            const int Default = -1;
+            Color bar = ((SolidColorBrush)Pixel.Bar).Color, ink = ((SolidColorBrush)Pixel.BarInk).Color;
+            int night = 1, caption = Pixel.Dark ? Default : ColorRef(bar), text = Pixel.Dark ? Default : ColorRef(ink);
+            DwmSetWindowAttribute(_handle, 20, ref night, 4);
+            DwmSetWindowAttribute(_handle, 35, ref caption, 4);
+            DwmSetWindowAttribute(_handle, 36, ref text, 4);
+        }
+
+        static int ColorRef(Color c) { return c.R | c.G << 8 | c.B << 16; }
 
         T Get<T>(string name) where T : class { return (T)Window.FindName(name); }
 
@@ -187,7 +226,8 @@ namespace MouseMan
         public void ShowPage(string page)
         {
             SaveChecks();
-            foreach (string p in new[] { "PageCheckup", "PageReview", "PageHistory" })
+            if (page != "PageActuation") StopTravel();
+            foreach (string p in new[] { "PageCheckup", "PageActuation", "PageReview", "PageHistory" })
                 Get<FrameworkElement>(p).Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -221,10 +261,29 @@ namespace MouseMan
                 if (s.Count == 0) s.First = now;
                 s.Last = now;
                 s.Count++;
+                _mascot.Moved(m.X);
             }
             if (m.ButtonFlags != 0)
-                OnButtons(m, now * 1000.0 / Stopwatch.Frequency);
+            {
+                double ms = now * 1000.0 / Stopwatch.Frequency;
+                OnButtons(m, ms);
+                Mimic(m);
+                if (_travelMoving) OnTravelButtons(RawInput.DeviceId(m.Device), m.ButtonFlags, ms, RawInput.DeviceName(m.Device));
+            }
             return IntPtr.Zero;
+        }
+
+        /// <summary>Lets the mouse in the side column do what the one in your hand does.</summary>
+        void Mimic(RawMouse m)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                string letter = ButtonLetters[i].ToString();
+                if ((m.ButtonFlags & (1 << (2 * i))) != 0 && !_held.Contains(letter)) _held += letter;
+                if ((m.ButtonFlags & (2 << (2 * i))) != 0) _held = _held.Replace(letter, "");
+            }
+            _mascot.Press(_held);
+            if ((m.ButtonFlags & 0x400) != 0) _mascot.Scroll(m.ButtonData < 0);
         }
 
         void RefreshLive()
@@ -270,6 +329,7 @@ namespace MouseMan
             GetMonitorInfoW(MonitorFromWindow(_handle, 2), ref mi);
 
             Get<Button>("Start").IsEnabled = false;
+            Mascot.Resting = true;
             var c = _capture = new Capture(mi.rcMonitor, _duration);
             c.Ready += () => Window.Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -284,6 +344,9 @@ namespace MouseMan
         void TestDone(RunData run, string why)
         {
             _capture = null;
+            _held = "";
+            _mascot.Press("");
+            Mascot.Resting = false;
             if (_overlay != null) { _overlay.Close(); _overlay = null; }
             RawInput.Listen(_handle, false);
             Window.Activate();
@@ -417,8 +480,8 @@ namespace MouseMan
             Get<PixelGauge>("ScoreDial").Value = r.Score / 10;
             Get<PixelText>("ScoreFigure").Text = Analyzer.Ten(r.Score);
             Get<TextBlock>("ScoreNote").Text = r.Score >= 10 ? "Nothing held it back" : "Weakest part: " + r.Weakest.Name.ToLowerInvariant();
-            // The face goes by the score alone, like the dial beside it.
-            Get<Sprite>("Face").Picture = r.Score >= 9 ? "face-steady" : r.Score >= 7 ? "face-good" : r.Score >= 4 ? "face-uneven" : "face-unreliable";
+            // The mouse goes by the score alone, like the dial beside it.
+            Get<Mascot>("Face").Pour(r.Score);
 
             var parts = Get<Panel>("Parts");
             parts.Children.Clear();
@@ -799,8 +862,8 @@ namespace MouseMan
             header.Content = status;
             bool open = header.IsChecked == true, good = sign == "check";
             var box = Get<PixelBox>("Mark" + step);
-            box.Stroke = open || sign != null ? Pixel.Ink : Pixel.Rule;
-            box.Fill = good ? Pixel.Ink : Pixel.Page;
+            box.Stroke = good ? Pixel.Lit : open || sign != null ? Pixel.Ink : Pixel.Rule;
+            box.Fill = good ? Pixel.Lit : Pixel.Page;
             Brush ink = good ? Pixel.Page : open || sign != null ? Pixel.Ink : Pixel.Mid;
             FrameworkElement inside = sign != null
                 ? (FrameworkElement)new Sprite { Picture = sign, Size = 2, Foreground = ink }
@@ -839,8 +902,15 @@ namespace MouseMan
             if (runs.Count == 0) recent.Children.Add(new TextBlock { Text = "Your polling tests will be listed here.", Style = note });
             for (int i = 0; i < runs.Count && i < 3; i++)
             {
-                recent.Children.Add(new TextBlock { Text = runs[i].Rate + ", " + runs[i].Verdict.ToLowerInvariant(), FontSize = 14, Margin = new Thickness(0, 6, 0, 0) });
-                recent.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
+                string verdict = runs[i].Verdict.ToLowerInvariant();
+                var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                lines.Children.Add(new TextBlock { Text = runs[i].Rate + ", " + verdict, FontSize = 14 });
+                lines.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
+                var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+                if (Pixel.Sprites.ContainsKey("cap-" + verdict))
+                    line.Children.Add(new Sprite { Picture = "cap-" + verdict, Size = 2, Margin = new Thickness(0, 0, 12, 0) });
+                line.Children.Add(lines);
+                recent.Children.Add(line);
             }
 
             Get<TextBlock>("HistoryNote").Text = "Click a run to open it. Each one is a CSV file and a picture of its charts in " + _store.Folder;
@@ -886,13 +956,13 @@ namespace MouseMan
             Topmost = true;
             Width = 560;
             Height = 220;
-            Background = Pixel.Page;
-            Foreground = Pixel.Ink;
+            Background = Pixel.Paint('k');     // dark in either theme, like the test window behind it
+            Foreground = Pixel.Paint('w');
             FontFamily = new FontFamily("Segoe UI");
 
             var big = new PixelText { Size = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 24) };
             var small = new TextBlock { FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center };
-            var esc = new TextBlock { Text = "Esc to stop", FontSize = 14, Foreground = Pixel.Mid, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
+            var esc = new TextBlock { Text = "Esc to stop", FontSize = 14, Foreground = Pixel.Paint('t'), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             stack.Children.Add(big);
             stack.Children.Add(small);

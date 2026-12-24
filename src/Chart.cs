@@ -11,7 +11,7 @@ namespace MouseMan
     {
         protected const double Left = 62, Right = 8, Top = 10, Bottom = 24;
 
-        protected static readonly Pen Grid = Line(Pixel.Rule, 1, false), Data = Line(Pixel.Ink, 2, false), Reference = Line(Pixel.Mid, 2, true);
+        protected static readonly Pen Grid = Line(Pixel.Rule, 1, false), Data = Line(Pixel.Lit, 2, false), Reference = Line(Pixel.Mid, 2, true);
         static readonly Typeface Face = new Typeface("Segoe UI");
 
         protected ChartBase() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
@@ -20,7 +20,6 @@ namespace MouseMan
         {
             var p = new Pen(brush, width) { LineJoin = PenLineJoin.Miter };
             if (dashed) { p.DashStyle = new DashStyle(new double[] { 3, 2 }, 0); p.DashCap = PenLineCap.Flat; }
-            p.Freeze();
             return p;
         }
 
@@ -34,7 +33,7 @@ namespace MouseMan
         }
 
         /// <summary>A round step that gives about three gridlines.</summary>
-        static double NiceStep(double max)
+        protected static double NiceStep(double max)
         {
             double raw = max / 3, mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
             foreach (double m in new[] { 1.0, 2, 2.5, 5 }) if (raw <= m * mag) return m * mag;
@@ -183,7 +182,7 @@ namespace MouseMan
             if (!double.IsNaN(value))
             {
                 dc.DrawRectangle(Pixel.Surface, null, new Rect(hx - 6, y(value) - 6, 12, 12));
-                dc.DrawRectangle(Pixel.Ink, null, new Rect(hx - 4, y(value) - 4, 8, 8));
+                dc.DrawRectangle(Pixel.Lit, null, new Rect(hx - 4, y(value) - 4, 8, 8));
             }
             Tip(dc, hx, double.IsNaN(value) ? "Not moving" : _format(value),
                 "at " + (_hover * _step).ToString("0.0#", CultureInfo.InvariantCulture) + " s", "Click for a closer look");
@@ -281,7 +280,7 @@ namespace MouseMan
                 bool stands = kind == MouseMan.Wait.Late || kind == MouseMan.Wait.Freeze;
                 if ((stands || i == _hover) != (pass == 1)) continue;
                 double by = Bar(i) ? Math.Min(y(Wait(i) / 1000), floor - 2) : floor - 4;
-                dc.DrawRectangle(i == _hover || stands ? Pixel.Ink : Bar(i) ? Pixel.Mid : Pixel.Rule, null,
+                dc.DrawRectangle(i == _hover || stands ? Pixel.Lit : Bar(i) ? Pixel.Mid : Pixel.Rule, null,
                     new Rect(X(_run.T[i]) - width / 2, by, width, floor - by));
             }
 
@@ -367,7 +366,7 @@ namespace MouseMan
                 if (k % 10 == 0) TimeLabel(dc, Ms(k / 10.0) + (k == _pct.Length - 1 ? "+" : ""), x + width / 2);
                 if (_pct[k] <= 0) continue;
                 double by = Math.Min(y(_pct[k]), y(0) - 2);     // the rarest waits still show
-                dc.DrawRectangle(k == _hover ? Pixel.Ink : Pixel.Mid, null, new Rect(x, by, width, y(0) - by));
+                dc.DrawRectangle(k == _hover ? Pixel.Lit : Pixel.Mid, null, new Rect(x, by, width, y(0) - by));
             }
             if (_hover < 0) return;
             bool last = _hover == _pct.Length - 1;
@@ -417,7 +416,7 @@ namespace MouseMan
                 dc.DrawRectangle(Pixel.Surface, null, new Rect(x(s) - 2 * u, line - 2 * u, 5 * u, 5 * u));
                 dc.DrawRectangle(Pixel.Mid, null, new Rect(x(s) - u, line - u, 3 * u, 3 * u));
             }
-            dc.DrawRectangle(Pixel.Ink, null, new Rect(x(_middle), line - 5 * u, u, 11 * u));
+            dc.DrawRectangle(Pixel.Lit, null, new Rect(x(_middle), line - 5 * u, u, 11 * u));
         }
     }
 }

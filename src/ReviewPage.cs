@@ -92,7 +92,7 @@ namespace MouseMan
             Get<PixelGauge>("ReviewDial").Value = m.Score / 10;
             Get<PixelText>("ReviewScore").Text = Analyzer.Ten(m.Score);
             Get<TextBlock>("ReviewScoreNote").Text = verdict + (m.Parts.Count > 1 && m.Score < 10 ? ", held back by " + m.Weakest.Name.ToLowerInvariant() : "");
-            Get<Sprite>("ReviewFace").Picture = "face-" + verdict.ToString().ToLowerInvariant();
+            Get<Mascot>("ReviewFace").Pour(m.Score);
             int tests = m.Best == null ? 0 : m.Best.Tests.Count;
             Get<PixelGauge>("TrustDial").Value = (double)tests / Reviewer.PlentyOfTests;
             Get<PixelText>("TrustFigure").Text = tests.ToString();

@@ -56,7 +56,62 @@ namespace MouseMan
             m.RefreshHistory();
             m.ShowPage("PageHistory");
             Shot(m, dir, "6-history");
+            Actuation(dir);
             return Review(dir, ExampleMice(), "7-review");
+        }
+
+        /// <summary>The page for magnetic buttons: without a mouse, and in the middle of a few clicks.</summary>
+        static void Actuation(string dir)
+        {
+            var m = new MainScreen(new Store(Path.Combine(dir, "none")));
+            m.ShowPage("PageActuation");
+            ((System.Windows.Controls.RadioButton)m.Window.FindName("TabCheckup")).IsChecked = false;
+            m.ShowTravelStatus(TravelStatus.NoMouse, null);
+            m.MoveTravelCharts(0);
+            Shot(m, dir, "9-actuation-none");
+
+            // Any mouse at all: quick clicks with the left button, and the right one held.
+            for (int ms = 500; ms < 3300; ms += ms < 1500 ? 400 : 140)
+            {
+                m.OnTravelButtons("1234:5678", 1, ms, "Example mouse");
+                m.OnTravelButtons("1234:5678", 2, ms + 62 + ms % 37, "Example mouse");
+            }
+            m.OnTravelButtons("1234:5678", 4, 900, "Example mouse");
+            m.OnTravelButtons("1234:5678", 8, 1500, "Example mouse");
+            m.OnTravelButtons("1234:5678", 4, 2600, "Example mouse");
+            m.MoveTravelCharts(3400);
+            Shot(m, dir, "9-actuation-onoff");
+            var mouse = new MouseLink { Name = "Example magnetic mouse", Id = "3434:D086" };
+            m.ShowTravelStatus(TravelStatus.Live, mouse);
+            const int end = 3400;
+            var down = new bool[2];
+            for (int ms = 0; ms <= end; ms += 50)
+            {
+                // The left button is clicked in a rhythm, the right one is slowly pushed once.
+                int left = Math.Max(0, (int)(75 * Math.Sin(ms / 130.0) - 14)), right = Math.Max(0, (int)(60 * Math.Sin((ms - 900) / 800.0)));
+                int[] travel = { Math.Min(65, left), right }, at = { 25, 45 };
+                for (int i = 0; i < 2; i++)
+                    if (travel[i] >= at[i] != down[i])
+                    {
+                        down[i] = !down[i];
+                        m.OnTravelButtons("3434:D086", (ushort)((down[i] ? 1 : 2) << (2 * i)), ms);
+                    }
+                m.ShowTravel(ms, KeychronDriver.Read(Tests.TravelAnswer(travel[0], travel[1])));
+            }
+            m.MoveTravelCharts(end);
+            Shot(m, dir, "9-actuation");
+            m.ShowTravel(end, KeychronDriver.Read(Tests.TravelAnswer(0, 0, false)));
+            m.MoveTravelCharts(end);
+            Shot(m, dir, "9-actuation-optical");
+
+            // Found by listening: a percentage, and the right button still to do.
+            m.ShowTravelStatus(TravelStatus.NoMouse, null);
+            mouse = new MouseLink { Name = "Example unknown mouse", Id = "1234:5678" };
+            for (int ms = 0; ms <= end; ms += 50)
+                m.ShowHeard(ms, mouse, new System.Collections.Generic.List<ButtonTravel> { new ButtonTravel { Scale = TravelScale.Percent,
+                    Travel = Math.Max(0, (int)(100 * Math.Sin(ms / 400.0))), Actuation = 43, TravelNote = "of your deepest press", ActuationNote = "measured, from your presses" } });
+            m.MoveTravelCharts(end);
+            Shot(m, dir, "9-actuation-heard");
         }
 
         /// <summary>Two made-up mice with a good number of tests, for the pictures of the review.</summary>

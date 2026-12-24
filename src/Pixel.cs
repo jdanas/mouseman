@@ -5,16 +5,62 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace MouseMan
 {
-    /// <summary>The five tones everything is drawn in, and the drawings from Pixels.txt.</summary>
+    /// <summary>The tones everything is drawn in, and the drawings from Pixels.txt.</summary>
     public static class Pixel
     {
-        public static readonly Brush Page = Tone("#0C0C0C"), Surface = Tone("#1A1A1A"), Rule = Tone("#4A4A4A"),
-            Mid = Tone("#A3A3A3"), Ink = Tone("#F2F2F2");
+        static readonly List<Tint> Tints = new List<Tint>();
+
+        // Each tone in Cherry Classic, and in dark mode.
+        public static readonly Brush Page = Tone("#FFF0D4", "#0C0C0C"), Surface = Tone("#F8DFB8", "#1A1A1A"), Rule = Tone("#CF9F6C", "#4A4A4A"),
+            Mid = Tone("#7A4030", "#A3A3A3"), Ink = Tone("#3B0A12", "#F2F2F2");
+        /// <summary>What is measured: dials, bars, lines and pressed buttons.</summary>
+        public static readonly Brush Lit = Tone("#C81E2A", "#F2F2F2");
+        /// <summary>The top bar, its words, and the line that marks the open page.</summary>
+        public static readonly Brush Bar = Tone("#C81E2A", "#0C0C0C"), BarInk = Tone("#FFF0D4", "#F2F2F2"), BarMid = Tone("#FFE3C4", "#A3A3A3"),
+            BarRule = Tone("#7E0F1E", "#4A4A4A"), BarMark = Tone("#FFF0D4", "#EE4433");
+        /// <summary>The main button, which is cherry in both.</summary>
+        public static readonly Brush Accent = Tone("#C81E2A", "#C81E2A"), AccentHover = Tone("#DD2C35", "#DD2C35"),
+            AccentLedge = Tone("#7E0F1E", "#7E0F1E"), OnAccent = Tone("#FFF0D4", "#FFF0D4");
+
+        /// <summary>The colours that drawings bring themselves, by their letter in Pixels.txt.</summary>
+        static readonly Dictionary<char, Brush> Paints = new Dictionary<char, Brush>
+        {
+            { 'k', Tone("#140B0C", "#140B0C") }, { 'd', Tone("#7E0F1E", "#7E0F1E") }, { 'r', Tone("#C81E2A", "#C81E2A") }, { 'h', Tone("#EE4433", "#EE4433") },
+            { 'b', Tone("#A8661A", "#A8661A") }, { 'g', Tone("#F0AE2E", "#F0AE2E") }, { 't', Tone("#E3BD8A", "#E3BD8A") }, { 'w', Tone("#FFF0D4", "#FFF0D4") },
+            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
+        };
+
+        static bool _dark;
+        /// <summary>Dark mode. Everything on the screen follows at once, because the brushes stay and only their colours change.</summary>
+        public static bool Dark
+        {
+            get { return _dark; }
+            set
+            {
+                _dark = value;
+                foreach (Tint t in Tints) t.Color = value ? t.Night : t.Day;
+            }
+        }
+
+        public static Brush Paint(char letter)
+        {
+            Brush b;
+            return Paints.TryGetValue(letter, out b) ? b : null;
+        }
+
+        /// <summary>The colour behind a brush.</summary>
+        class Tint : DependencyObject
+        {
+            public static readonly DependencyProperty ColorProperty = DependencyProperty.Register("Color", typeof(Color), typeof(Tint));
+            public Color Color { get { return (Color)GetValue(ColorProperty); } set { SetValue(ColorProperty, value); } }
+            public Color Day, Night;
+        }
 
         public static readonly Dictionary<char, string[]> Glyphs = new Dictionary<char, string[]>();
         public static readonly Dictionary<string, string[]> Sprites = new Dictionary<string, string[]>();
@@ -36,10 +82,14 @@ namespace MouseMan
             }
         }
 
-        static Brush Tone(string hex)
+        static Brush Tone(string day, string night)
         {
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
+            var t = new Tint { Day = (Color)ColorConverter.ConvertFromString(day), Night = (Color)ColorConverter.ConvertFromString(night) };
+            t.Color = t.Day;
+            Tints.Add(t);
+            var b = new SolidColorBrush();
+            // Bound rather than set: styles freeze the brushes they use, and a bound one can't be frozen.
+            BindingOperations.SetBinding(b, SolidColorBrush.ColorProperty, new Binding("Color") { Source = t });
             return b;
         }
 
@@ -66,7 +116,6 @@ namespace MouseMan
                 ViewboxUnits = BrushMappingMode.Absolute
             };
             b.Viewport = b.Viewbox = new Rect(0, 0, (half ? 2 : 4) * unit, 2 * unit);
-            b.Freeze();
             return b;
         }
     }
@@ -81,12 +130,12 @@ namespace MouseMan
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(PixelText),
             new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(PixelText),
-            new FrameworkPropertyMetadata(Pixel.Ink, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
         public string Text { get { return (string)GetValue(TextProperty); } set { SetValue(TextProperty, value); } }
         /// <summary>How big one pixel of a letter is.</summary>
         public double Size { get { return (double)GetValue(SizeProperty); } set { SetValue(SizeProperty, value); } }
-        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty); } set { SetValue(ForegroundProperty, value); } }
+        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty) ?? Pixel.Ink; } set { SetValue(ForegroundProperty, value); } }
 
         List<string> _lines = new List<string>();
 
@@ -198,7 +247,7 @@ namespace MouseMan
     {
         static readonly int[] Notch = { 2, 1 }, Small = { 1 }, Circle = { 7, 5, 3, 2, 2, 1, 1 };
 
-        public static readonly DependencyProperty FillProperty = Register("Fill", typeof(Brush), Pixel.Page);
+        public static readonly DependencyProperty FillProperty = Register("Fill", typeof(Brush), null);
         public static readonly DependencyProperty StrokeProperty = Register("Stroke", typeof(Brush), null);
         public static readonly DependencyProperty CornerProperty = Register("Corner", typeof(string), "Notch");
         public static readonly DependencyProperty PaddingProperty = DependencyProperty.Register("Padding", typeof(Thickness), typeof(PixelBox),
@@ -209,7 +258,7 @@ namespace MouseMan
             return DependencyProperty.Register(name, type, typeof(PixelBox), new FrameworkPropertyMetadata(value, FrameworkPropertyMetadataOptions.AffectsRender));
         }
 
-        public Brush Fill { get { return (Brush)GetValue(FillProperty); } set { SetValue(FillProperty, value); } }
+        public Brush Fill { get { return (Brush)GetValue(FillProperty) ?? Pixel.Page; } set { SetValue(FillProperty, value); } }
         /// <summary>The line around it, or nothing.</summary>
         public Brush Stroke { get { return (Brush)GetValue(StrokeProperty); } set { SetValue(StrokeProperty, value); } }
         /// <summary>Notch, Small, or Circle (made for a 40 by 40 box).</summary>
@@ -258,11 +307,11 @@ namespace MouseMan
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(Sprite),
             new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(Sprite),
-            new FrameworkPropertyMetadata(Pixel.Ink, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
         public string Picture { get { return (string)GetValue(PictureProperty); } set { SetValue(PictureProperty, value); } }
         public double Size { get { return (double)GetValue(SizeProperty); } set { SetValue(SizeProperty, value); } }
-        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty); } set { SetValue(ForegroundProperty, value); } }
+        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty) ?? Pixel.Ink; } set { SetValue(ForegroundProperty, value); } }
 
         string _pressed = "", _tested = "";
 
@@ -296,10 +345,10 @@ namespace MouseMan
                     if (c == '.') continue;
                     if (c == '#') b = Foreground;
                     else if (c == '-') b = Pixel.Page;
-                    else if (_pressed.IndexOf(c) >= 0) b = Foreground;
+                    else if (_pressed.IndexOf(c) >= 0) b = Pixel.Lit;
                     else if (_tested.IndexOf(c) >= 0 && (x + y) % 2 == 0) b = Pixel.Mid;
                     else if (c == 'F' || c == 'B') b = Pixel.Rule;     // side buttons have no outline of their own
-                    else b = Pixel.Page;
+                    else b = Pixel.Paint(c) ?? Pixel.Page;
                     dc.DrawRectangle(b, null, new Rect(x * u, y * u, u, u));
                 }
         }
@@ -341,7 +390,7 @@ namespace MouseMan
                     // A gap of one block between two steps, as wide at the rim as further in.
                     double edge = Math.Round(turn * Steps);
                     if (edge > 0 && edge < Steps && Math.Abs(turn - edge / Steps) * 1.5 * Math.PI * r < 0.8) continue;
-                    dc.DrawRectangle(step < lit ? Pixel.Ink : Pixel.Rule, null, new Rect(x * u, y * u, u, u));
+                    dc.DrawRectangle(step < lit ? Pixel.Lit : Pixel.Rule, null, new Rect(x * u, y * u, u, u));
                 }
         }
     }
@@ -368,7 +417,7 @@ namespace MouseMan
             dc.DrawGeometry(Pixel.Rule, null, PixelShape.Box(w, h, u, new[] { 1 }, 0));
             dc.DrawRectangle(Pixel.Page, null, new Rect(u, u, Math.Max(0, w - 2 * u), Math.Max(0, h - 2 * u)));
             double fill = Math.Round((w - 4 * u) * _value / u) * u;
-            if (_value > 0) dc.DrawRectangle(Pixel.Ink, null, new Rect(2 * u, 2 * u, Math.Max(u, fill), h - 4 * u));
+            if (_value > 0) dc.DrawRectangle(Pixel.Lit, null, new Rect(2 * u, 2 * u, Math.Max(u, fill), h - 4 * u));
         }
     }
 }
