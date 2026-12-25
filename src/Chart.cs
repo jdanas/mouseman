@@ -11,7 +11,7 @@ namespace MouseMan
     {
         protected const double Left = 62, Right = 8, Top = 10, Bottom = 24;
 
-        protected static readonly Pen Grid = Line(Pixel.Rule, 1, false), Data = Line(Pixel.Ink, 2, false), Reference = Line(Pixel.Mid, 2, true);
+        protected static readonly Pen Grid = Line(Pixel.Rule, 1, false), Data = Line(Pixel.Tin, 2, false), Reference = Line(Pixel.Mid, 2, true);
         static readonly Typeface Face = new Typeface("Segoe UI");
 
         protected ChartBase() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
@@ -367,7 +367,7 @@ namespace MouseMan
                 if (k % 10 == 0) TimeLabel(dc, Ms(k / 10.0) + (k == _pct.Length - 1 ? "+" : ""), x + width / 2);
                 if (_pct[k] <= 0) continue;
                 double by = Math.Min(y(_pct[k]), y(0) - 2);     // the rarest waits still show
-                dc.DrawRectangle(k == _hover ? Pixel.Ink : Pixel.Mid, null, new Rect(x, by, width, y(0) - by));
+                dc.DrawRectangle(k == _hover ? Pixel.Ink : Pixel.Tin, null, new Rect(x, by, width, y(0) - by));
             }
             if (_hover < 0) return;
             bool last = _hover == _pct.Length - 1;
@@ -415,7 +415,7 @@ namespace MouseMan
             foreach (double s in _scores)
             {
                 dc.DrawRectangle(Pixel.Surface, null, new Rect(x(s) - 2 * u, line - 2 * u, 5 * u, 5 * u));
-                dc.DrawRectangle(Pixel.Mid, null, new Rect(x(s) - u, line - u, 3 * u, 3 * u));
+                dc.DrawRectangle(Pixel.ForScore(s), null, new Rect(x(s) - u, line - u, 3 * u, 3 * u));
             }
             dc.DrawRectangle(Pixel.Ink, null, new Rect(x(_middle), line - 5 * u, u, 11 * u));
         }

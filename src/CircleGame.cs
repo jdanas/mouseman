@@ -200,7 +200,7 @@ namespace MouseMan
             double u = Pixel.Snap(this, Math.Max(2, _radius / 90)), spot = _radius * CircleGame.SpotRadius;
 
             Make(dc => dc.DrawGeometry(Pixel.Surface, null, Ring(_radius, 2 * u, u))).Fade(1);
-            _ring = Make(dc => dc.DrawGeometry(Pixel.Mid, null, Ring(spot, u, u)));
+            _ring = Make(dc => dc.DrawGeometry(Pixel.Tin, null, Ring(spot, u, u)));
             _ring.Fade(1);
             _spots = Many(4, i => dc =>
             {
@@ -208,12 +208,12 @@ namespace MouseMan
                 dc.DrawGeometry(Pixel.Ink, null, Ring(spot, 2 * u, u));
                 Number(dc, i + 1, 2 * u);
             });
-            _hits = Many(Bursts, i => dc => dc.DrawGeometry(Pixel.Ink, null, Ring(spot, 2 * u, u)));
+            _hits = Many(Bursts, i => dc => dc.DrawGeometry(Pixel.Tin, null, Ring(spot, 2 * u, u)));
             _misses = Many(Bursts, i => dc => Rows(dc, Pixel.Sprites["cross"], 2 * u, Pixel.Mid));
             _trail = Many(Trail, i => dc =>
             {
                 double side = Math.Ceiling(4.0 * (Trail - i) / Trail) * u;
-                dc.DrawRectangle(Pixel.Mid, null, new Rect(-side / 2, -side / 2, side, side));
+                dc.DrawRectangle(Pixel.Fizz, null, new Rect(-side / 2, -side / 2, side, side));
             });
             _pointer = Make(dc => dc.DrawGeometry(Pixel.Ink, null, Ring(5 * u, 5 * u, u)));
             for (int i = 0; i < Trail; i++) { _tx[i] = _game.X; _ty[i] = _game.Y; }
@@ -346,6 +346,7 @@ namespace MouseMan
             _duration = duration;
             Background = Pixel.Page;
             Children.Add(_field = new CircleField(game));
+            _combo.Foreground = Pixel.Tin;
             _combo.Margin = new Thickness(0, 24, 0, 0);
             var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             middle.Children.Add(_time);

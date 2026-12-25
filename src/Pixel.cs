@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -10,14 +11,22 @@ using System.Windows.Media;
 
 namespace MouseMan
 {
-    /// <summary>The five tones everything is drawn in, and the drawings from Pixels.txt.</summary>
+    /// <summary>The colours everything is drawn in, and the drawings from Pixels.txt.</summary>
     public static class Pixel
     {
-        public static readonly Brush Page = Tone("#0C0C0C"), Surface = Tone("#1A1A1A"), Rule = Tone("#4A4A4A"),
-            Mid = Tone("#A3A3A3"), Ink = Tone("#F2F2F2");
+        public static readonly Brush Page = Tone("#140B0C"), Surface = Tone("#24110F"), Rule = Tone("#6B4740"),
+            Mid = Tone("#C9AC96"), Ink = Tone("#FFF0D4");
+        /// <summary>Cherry is for the main button and the open page, Tin for what was measured, Unlit for the empty part of a dial.</summary>
+        public static readonly Brush Cherry = Tone("#C81E2A"), CherryLit = Tone("#DB2F39"), CherryShade = Tone("#7E0F1E"),
+            Tin = Tone("#F0AE2E"), Unlit = Tone("#4A3230");
+        /// <summary>For scores: bright cherry is steady, and a flat result has no colour left. Glow is for 8,000 Hz only.</summary>
+        public static readonly Brush Fizz = Tone("#F5594A"), Flat = Tone("#A3A3A3"), Glow = Tone("#3FDCF7");
 
         public static readonly Dictionary<char, string[]> Glyphs = new Dictionary<char, string[]>();
         public static readonly Dictionary<string, string[]> Sprites = new Dictionary<string, string[]>();
+        /// <summary>Pictures in their own colours: every letter in them is one of the Paints.</summary>
+        public static readonly Dictionary<string, string[]> Art = new Dictionary<string, string[]>();
+        public static readonly Dictionary<char, Brush> Paints = new Dictionary<char, Brush>();
 
         static Pixel()
         {
@@ -28,11 +37,32 @@ namespace MouseMan
                 {
                     string[] p = line.Split(' ');
                     if (p.Length < 3) continue;
+                    if (p[0] == "paint") { Paints[p[1][0]] = Tone(p[2]); continue; }
                     var rows = new string[p.Length - 2];
                     Array.Copy(p, 2, rows, 0, rows.Length);
                     if (p[0] == "glyph") Glyphs[p[1][0]] = rows;
                     else if (p[0] == "sprite") Sprites[p[1]] = rows;
+                    else if (p[0] == "art") Art[p[1]] = rows;
                 }
+            }
+        }
+
+        /// <summary>The rows of a picture, painted or not.</summary>
+        public static string[] Drawing(string name)
+        {
+            string[] rows;
+            return Art.TryGetValue(name, out rows) ? rows : Sprites[name];
+        }
+
+        /// <summary>The colour of a score from 0 to 10, the same as the bottle cap of its verdict.</summary>
+        public static Brush ForScore(double score)
+        {
+            switch (Analyzer.VerdictFor(score))
+            {
+                case Verdict.Steady: return Fizz;
+                case Verdict.Good: return Tin;
+                case Verdict.Uneven: return Ink;
+                default: return Flat;
             }
         }
 
@@ -250,11 +280,11 @@ namespace MouseMan
         }
     }
 
-    /// <summary>A picture from Pixels.txt. Mouse buttons in it can be blank, tested (dotted) or pressed (solid).</summary>
+    /// <summary>A picture from Pixels.txt. Mouse buttons in it can be blank, tested (dotted) or pressed (coloured).</summary>
     public class Sprite : FrameworkElement
     {
         public static readonly DependencyProperty PictureProperty = DependencyProperty.Register("Picture", typeof(string), typeof(Sprite),
-            new FrameworkPropertyMetadata("logo", FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata("mouse", FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(Sprite),
             new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(Sprite),
@@ -279,15 +309,25 @@ namespace MouseMan
 
         protected override Size MeasureOverride(Size available)
         {
-            string[] rows = Pixel.Sprites[Picture];
+            string[] rows = Pixel.Drawing(Picture);
             double u = Pixel.Snap(this, Size);
             return new Size(rows[0].Length * u, rows.Length * u);
         }
 
         protected override void OnRender(DrawingContext dc)
         {
-            string[] rows = Pixel.Sprites[Picture];
+            string[] rows = Pixel.Drawing(Picture);
             double u = Pixel.Snap(this, Size);
+            if (Pixel.Art.ContainsKey(Picture))
+            {
+                for (int y = 0; y < rows.Length; y++)
+                    for (int x = 0, end; x < rows[y].Length; x = end)
+                    {
+                        for (end = x + 1; end < rows[y].Length && rows[y][end] == rows[y][x]; ) end++;
+                        if (rows[y][x] != '.') dc.DrawRectangle(Pixel.Paints[rows[y][x]], null, new Rect(x * u, y * u, (end - x) * u, u));
+                    }
+                return;
+            }
             for (int y = 0; y < rows.Length; y++)
                 for (int x = 0; x < rows[y].Length; x++)
                 {
@@ -296,12 +336,24 @@ namespace MouseMan
                     if (c == '.') continue;
                     if (c == '#') b = Foreground;
                     else if (c == '-') b = Pixel.Page;
-                    else if (_pressed.IndexOf(c) >= 0) b = Foreground;
+                    else if (_pressed.IndexOf(c) >= 0) b = c == 'M' ? Pixel.Tin : Pixel.Cherry;
                     else if (_tested.IndexOf(c) >= 0 && (x + y) % 2 == 0) b = Pixel.Mid;
                     else if (c == 'F' || c == 'B') b = Pixel.Rule;     // side buttons have no outline of their own
                     else b = Pixel.Page;
                     dc.DrawRectangle(b, null, new Rect(x * u, y * u, u, u));
                 }
+        }
+
+        /// <summary>A picture that was given a name, such as the one of the app, is read out. The others are decoration.</summary>
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            return AutomationProperties.GetName(this) == "" ? null : new Peer(this);
+        }
+
+        class Peer : FrameworkElementAutomationPeer
+        {
+            public Peer(Sprite owner) : base(owner) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Image; }
         }
     }
 
@@ -315,6 +367,9 @@ namespace MouseMan
             get { return _value; }
             set { _value = Math.Max(0, Math.Min(1, value)); InvalidateVisual(); }
         }
+
+        Brush _fill = Pixel.Tin;
+        public Brush Fill { get { return _fill; } set { _fill = value; InvalidateVisual(); } }
 
         public PixelGauge() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
 
@@ -341,7 +396,7 @@ namespace MouseMan
                     // A gap of one block between two steps, as wide at the rim as further in.
                     double edge = Math.Round(turn * Steps);
                     if (edge > 0 && edge < Steps && Math.Abs(turn - edge / Steps) * 1.5 * Math.PI * r < 0.8) continue;
-                    dc.DrawRectangle(step < lit ? Pixel.Ink : Pixel.Rule, null, new Rect(x * u, y * u, u, u));
+                    dc.DrawRectangle(step < lit ? _fill : Pixel.Unlit, null, new Rect(x * u, y * u, u, u));
                 }
         }
     }
@@ -356,6 +411,9 @@ namespace MouseMan
             set { value = Math.Max(0, Math.Min(1, value)); if (value != _value) { _value = value; InvalidateVisual(); } }
         }
 
+        Brush _fill = Pixel.Tin;
+        public Brush Fill { get { return _fill; } set { _fill = value; InvalidateVisual(); } }
+
         public PixelBar()
         {
             Height = 12;
@@ -368,7 +426,7 @@ namespace MouseMan
             dc.DrawGeometry(Pixel.Rule, null, PixelShape.Box(w, h, u, new[] { 1 }, 0));
             dc.DrawRectangle(Pixel.Page, null, new Rect(u, u, Math.Max(0, w - 2 * u), Math.Max(0, h - 2 * u)));
             double fill = Math.Round((w - 4 * u) * _value / u) * u;
-            if (_value > 0) dc.DrawRectangle(Pixel.Ink, null, new Rect(2 * u, 2 * u, Math.Max(u, fill), h - 4 * u));
+            if (_value > 0) dc.DrawRectangle(_fill, null, new Rect(2 * u, 2 * u, Math.Max(u, fill), h - 4 * u));
         }
     }
 }

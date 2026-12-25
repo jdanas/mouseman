@@ -25,8 +25,7 @@ namespace MouseMan
             if (Missing.Count != 13 || Columns * Rows != 1000) throw new InvalidOperationException("The poster's numbers must be true.");
             var page = new Canvas { Width = W, Height = H, Background = Pixel.Page, UseLayoutRounding = true };
 
-            Put(page, new Sprite { Picture = "logo", Size = 4 }, Edge, 72);
-            Put(page, new PixelText { Text = "MouseMan", Size = 5 }, Edge + 52, 80);
+            Put(page, new Sprite { Picture = "wordmark", Size = 4 }, Edge, 60);
             FrameworkElement free = Words("Free for Windows", 28, Pixel.Mid);
             free.Measure(new Size(W, H));
             Put(page, free, W - Edge - free.DesiredSize.Width, 76);
@@ -35,7 +34,7 @@ namespace MouseMan
             Put(page, Words("Example: one second from a 1,000 Hz mouse. Find the 13 reports that never came.", 25, Pixel.Mid), Edge, 840);
 
             Put(page, new PixelText { Text = "Your mouse", Size = 18 }, Edge, 926);
-            Put(page, new PixelText { Text = "skipped 13.", Size = 18 }, Edge, 1116);
+            Put(page, new PixelText { Text = "skipped 13.", Size = 18, Foreground = Pixel.Fizz }, Edge, 1116);
 
             Put(page, Words("MouseMan checks your polling rate, buttons and wheel.", 30, Pixel.Ink), Edge, 1330);
             Put(page, new PixelText { Text = "github.com/jdanas/mouseman", Size = 4 }, Edge, 1392);
