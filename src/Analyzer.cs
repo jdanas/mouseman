@@ -176,7 +176,6 @@ namespace MouseMan
                             r.Waits[i] = Wait.Paused;
                             continue;
                         }
-                        r.Freezes++;
                     }
                     else if (weakest < MinCounts)
                     {
@@ -191,7 +190,10 @@ namespace MouseMan
                     r.Delayed += missing - lost;
                     r.LostBefore[i] = lost;
                     r.Late++;
-                    r.Waits[i] = longGap ? Wait.Freeze : Wait.Late;
+                    // Reports that came late were sent on time, so the mouse was not silent for their slots.
+                    bool freeze = d - (missing - lost) * slot >= pauseUs;
+                    if (freeze) r.Freezes++;
+                    r.Waits[i] = freeze ? Wait.Freeze : Wait.Late;
                 }
                 else if (d >= 0.5 * slot)
                 {
@@ -456,7 +458,8 @@ namespace MouseMan
         static int LostSlots(double[] t, int i, int missing, double slot)
         {
             int best = missing;
-            int ahead = Math.Min(missing, 400) + 3;
+            // More keep coming while the PC works through the late ones, so look a quarter further than the gap.
+            int ahead = missing + missing / 4 + 3;
             for (int b = 0; b <= 2 && i - 1 - b >= 0; b++)
             {
                 for (int f = 0; f <= ahead && i + f < t.Length; f++)

@@ -77,7 +77,7 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - **On time** means within half a slot of when it was due. At 1,000 Hz a slot is 1 ms.
 - **Rhythm** is how far a typical gap between two reports is from the expected one. 100% means every gap is the same.
 - **Late or missing**: if the reports after a gap are squeezed together and the count works out, they were late. Otherwise they are missing.
-- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after. Lifting the mouse looks the same.
+- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after, with reports that never came. If they all arrive afterwards they count as late, not as a freeze. Lifting the mouse looks the same as a freeze.
 
 In a review:
 
