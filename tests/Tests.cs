@@ -178,6 +178,17 @@ namespace MouseMan
                 new Fake { Hold = us => Math.Ceiling(us / 2000 - 0.01) * 2000 },
                 r => r.RateHz == 1000 && r.Lost < 5);
 
+            foreach (int ms in new[] { 15, 25, 150 })
+            {
+                double until = 4e6 + ms * 1000;
+                Expect("one " + ms + " ms hiccup of the PC is not a freeze of the mouse", new Fake { Hold = us => us > 4e6 && us < until ? until : us },
+                    r => r.Freezes == 0 && r.Lost == 0 && r.Verdict <= Verdict.Good && !r.Tips.Exists(x => x.Contains("went silent")));
+            }
+            Expect("a 100 ms hiccup at 8000 Hz is not a freeze either", new Fake { Hz = 8000, JitterUs = 8, Hold = us => us > 4e6 && us < 4.1e6 ? 4.1e6 : us },
+                r => r.Freezes == 0 && r.Lost == 0);
+            Expect("a freeze is found when the PC hiccups elsewhere",
+                new Fake { Drop = (i, us) => us > 6e6 && us < 6.025e6, Hold = us => us > 4e6 && us < 4.025e6 ? 4.025e6 : us },
+                r => r.Freezes == 1 && r.Lost > 20 && r.Lost < 27 && r.Score <= 4);
             Expect("a 150 ms dropout mid-swipe is a freeze", new Fake { Drop = (i, us) => us > 4e6 && us < 4.15e6 },
                 r => r.Freezes == 1 && r.Lost > 140 && r.LongestGapMs > 149 && r.Verdict >= Verdict.Uneven);
             Expect("a mouse that dies mid-swipe is a freeze", new Fake { Drop = (i, us) => us > 6e6 },
