@@ -25,9 +25,33 @@ namespace MouseMan
             Clicking();
             Reviews();
             Circles();
+            Looks();
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;
+        }
+
+        /// <summary>The painted pictures are typed by hand, so check that they can be drawn.</summary>
+        static void Looks()
+        {
+            Console.WriteLine();
+            Console.WriteLine("Pictures");
+            string wrong = "";
+            foreach (KeyValuePair<string, string[]> art in Pixel.Art)
+                foreach (string row in art.Value)
+                {
+                    if (row.Length != art.Value[0].Length) wrong += art.Key + " has rows of different lengths. ";
+                    foreach (char c in row) if (c != '.' && !Pixel.Paints.ContainsKey(c)) wrong += art.Key + " uses " + c + ". ";
+                }
+            Check("every painted picture is whole", Pixel.Art.Count > 0 && wrong == "", wrong);
+
+            string missing = "";
+            foreach (Verdict v in new[] { Verdict.Steady, Verdict.Good, Verdict.Uneven, Verdict.Unreliable })
+                foreach (string size in new[] { "cap-", "small-" })
+                    if (!Pixel.Art.ContainsKey(size + v.ToString().ToLowerInvariant())) missing += size + v + " ";
+            Check("every verdict has a bottle cap", missing == "", missing);
+            Check("a score has the colour of its verdict", Pixel.ForScore(9) == Pixel.Fizz && Pixel.ForScore(8.9) == Pixel.Tin
+                && Pixel.ForScore(6.9) == Pixel.Ink && Pixel.ForScore(3.9) == Pixel.Flat, "another");
         }
 
         static void Check(string what, bool ok, string got)

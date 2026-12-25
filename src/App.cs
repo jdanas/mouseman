@@ -79,7 +79,7 @@ namespace MouseMan
             using (var r = new StreamReader(me.GetManifestResourceStream("Main.xaml")))
                 // The tests are a separate program with the same parts in it, so the name differs there.
                 Window = (Window)XamlReader.Parse(r.ReadToEnd().Replace("assembly=MouseMan", "assembly=" + me.GetName().Name));
-            Window.Icon = Picture("icon", 4);
+            Window.Icon = Picture("icon", 2);
 
             Get<Border>("RateChart").Child = _rateChart;
             Get<Border>("GapChart").Child = _gapChart;
@@ -162,7 +162,7 @@ namespace MouseMan
             sprite.Measure(new Size(1000, 1000));
             sprite.Arrange(new Rect(sprite.DesiredSize));
             // Size is in whole pixels of the picture, whatever the scaling of the screen it is made on.
-            string[] rows = Pixel.Sprites[name];
+            string[] rows = Pixel.Drawing(name);
             double dpi = 96 * rows[0].Length * size / sprite.DesiredSize.Width;
             var bmp = new RenderTargetBitmap(rows[0].Length * size, rows.Length * size, dpi, dpi, PixelFormats.Pbgra32);
             bmp.Render(sprite);
@@ -425,13 +425,15 @@ namespace MouseMan
             int goal = run.ExpectedHz > 0 ? run.ExpectedHz : r.RateHz;
             Get<PixelGauge>("RateDial").Value = r.AverageHz / goal;
             Get<PixelText>("RateFigure").Text = Analyzer.Num(r.RateHz);
+            Get<PixelGauge>("RateDial").Fill = Get<PixelText>("RateFigure").Foreground = r.RateHz >= 8000 ? Pixel.Glow : Pixel.Tin;
             Get<TextBlock>("RateNote").Text = Analyzer.Num(r.AverageHz) + " reports a second"
                 + (run.ExpectedHz > 0 ? ", set to " + Analyzer.Num(run.ExpectedHz) : " on average");
             Get<PixelGauge>("ScoreDial").Value = r.Score / 10;
             Get<PixelText>("ScoreFigure").Text = Analyzer.Ten(r.Score);
+            Get<PixelGauge>("ScoreDial").Fill = Get<PixelText>("ScoreFigure").Foreground = Pixel.ForScore(r.Score);
             Get<TextBlock>("ScoreNote").Text = r.Score >= 10 ? "Nothing held it back" : "Weakest part: " + r.Weakest.Name.ToLowerInvariant();
-            // The face goes by the score alone, like the dial beside it.
-            Get<Sprite>("Face").Picture = r.Score >= 9 ? "face-steady" : r.Score >= 7 ? "face-good" : r.Score >= 4 ? "face-uneven" : "face-unreliable";
+            // The cap goes by the score alone, like the dial beside it.
+            Get<Sprite>("Cap").Picture = "cap-" + Analyzer.VerdictFor(r.Score).ToString().ToLowerInvariant();
 
             var parts = Get<Panel>("Parts");
             parts.Children.Clear();
@@ -450,9 +452,9 @@ namespace MouseMan
             var cells = new FrameworkElement[]
             {
                 name,
-                new PixelBar { Value = p.Grade / 10 },
+                new PixelBar { Value = p.Grade / 10, Fill = Pixel.ForScore(p.Grade) },
                 new TextBlock { Text = p.Figure, Style = (Style)Window.FindResource("Note"), HorizontalAlignment = HorizontalAlignment.Right },
-                new PixelText { Text = p.Figure == "" ? "-" : Analyzer.Ten(p.Grade), Size = 2, HorizontalAlignment = HorizontalAlignment.Right }
+                new PixelText { Text = p.Figure == "" ? "-" : Analyzer.Ten(p.Grade), Size = 2, Foreground = p.Figure == "" ? Pixel.Mid : Pixel.ForScore(p.Grade), HorizontalAlignment = HorizontalAlignment.Right }
             };
             for (int i = 0; i < cells.Length; i++)
             {
@@ -812,8 +814,8 @@ namespace MouseMan
             header.Content = status;
             bool open = header.IsChecked == true, good = sign == "check";
             var box = Get<PixelBox>("Mark" + step);
-            box.Stroke = open || sign != null ? Pixel.Ink : Pixel.Rule;
-            box.Fill = good ? Pixel.Ink : Pixel.Page;
+            box.Stroke = good ? Pixel.Tin : open || sign != null ? Pixel.Ink : Pixel.Rule;
+            box.Fill = good ? Pixel.Tin : Pixel.Page;
             Brush ink = good ? Pixel.Page : open || sign != null ? Pixel.Ink : Pixel.Mid;
             FrameworkElement inside = sign != null
                 ? (FrameworkElement)new Sprite { Picture = sign, Size = 2, Foreground = ink }
@@ -852,8 +854,15 @@ namespace MouseMan
             if (runs.Count == 0) recent.Children.Add(new TextBlock { Text = "Your polling tests will be listed here.", Style = note });
             for (int i = 0; i < runs.Count && i < 3; i++)
             {
-                recent.Children.Add(new TextBlock { Text = runs[i].Rate + ", " + runs[i].Verdict.ToLowerInvariant(), FontSize = 14, Margin = new Thickness(0, 6, 0, 0) });
-                recent.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
+                string verdict = runs[i].Verdict.ToLowerInvariant();
+                var line = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+                if (Pixel.Art.ContainsKey("small-" + verdict))      // a test with too little movement has none
+                    line.Children.Add(new Sprite { Picture = "small-" + verdict, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+                var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                words.Children.Add(new TextBlock { Text = runs[i].Rate + ", " + verdict, FontSize = 14 });
+                words.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
+                line.Children.Add(words);
+                recent.Children.Add(line);
             }
 
             Get<TextBlock>("HistoryNote").Text = "Click a run to open it. Each one is a CSV file and a picture of its charts in " + _store.Folder;

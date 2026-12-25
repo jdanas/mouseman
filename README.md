@@ -107,7 +107,7 @@ In a review:
 
 ## Look
 
-The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, and everything is black, white and grey.
+The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in the colours of a cherry soda: every verdict has a bottle cap, and an unreliable mouse gets a flat grey one. The name is drawn from the typeface [Galada](https://fonts.google.com/specimen/Galada).
 
 ## License
 
