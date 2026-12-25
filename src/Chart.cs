@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
@@ -74,6 +75,18 @@ namespace MouseMan
             dc.DrawRectangle(Pixel.Surface, null, new Rect(ActualWidth - Right - name.Width - 10, ny, name.Width + 10, name.Height));
             dc.DrawText(name, new Point(ActualWidth - Right - name.Width - 5, ny));
         }
+
+        /// <summary>Draws square blocks. Those that land on the same spot are drawn once, since a test can hold 480,000 reports.</summary>
+        protected static void Blocks(DrawingContext dc, Brush brush, double size, IEnumerable<Point> middles)
+        {
+            var spots = new HashSet<Point>();
+            foreach (Point p in middles) spots.Add(new Point(Math.Round((p.X - size / 2) / 2) * 2, Math.Round((p.Y - size / 2) / 2) * 2));
+            var shape = new StreamGeometry { FillRule = FillRule.Nonzero };
+            using (var c = shape.Open()) foreach (Point p in spots) PixelShape.Add(c, new Rect(p.X, p.Y, size, size));
+            dc.DrawGeometry(brush, null, shape);
+        }
+
+        protected static bool IsLate(Wait w) { return w == Wait.Late || w == Wait.Freeze; }
 
         protected void Tip(DrawingContext dc, double x, string title, params string[] lines)
         {
@@ -184,8 +197,8 @@ namespace MouseMan
                 dc.DrawRectangle(Pixel.Surface, null, new Rect(hx - 6, y(value) - 6, 12, 12));
                 dc.DrawRectangle(Pixel.Lit, null, new Rect(hx - 4, y(value) - 4, 8, 8));
             }
-            Tip(dc, hx, double.IsNaN(value) ? "Not moving" : _format(value),
-                "at " + (_hover * _step).ToString("0.0#", CultureInfo.InvariantCulture) + " s", "Click for a closer look");
+            string when = "at " + (_hover * _step).ToString("0.0#", CultureInfo.InvariantCulture) + " s";
+            Tip(dc, hx, double.IsNaN(value) ? "Not moving" : _format(value), Picked == null ? new[] { when } : new[] { when, "Click for a closer look" });
         }
 
         int At(Point p)
@@ -329,6 +342,90 @@ namespace MouseMan
         {
             _hover = -1;
             InvalidateVisual();
+        }
+    }
+
+    /// <summary>The wait before every report of a test, over time. A regular mouse draws one flat band.</summary>
+    public class WaitCloud : ChartBase
+    {
+        const int CapInSlots = 8;       // one freeze would squash everything else into a line
+        RunData _run;
+        RunResult _result;
+
+        /// <summary>Returns the longest wait, in ms, that is drawn in its true place.</summary>
+        public double Show(RunData run, RunResult result)
+        {
+            _run = run;
+            _result = result;
+            InvalidateVisual();
+            return CapInSlots * result.SlotUs / 1000;
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (_run == null || ActualWidth < 150 || ActualHeight < 60) return;
+            double slot = _result.SlotUs / 1000, cap = CapInSlots * slot, seconds = _run.DurationSec;
+            Func<double, double> y = Scale(dc, Math.Min(cap, Math.Max(3 * slot, _result.LongestGapMs)), v => v.ToString("0.###", CultureInfo.InvariantCulture) + " ms");
+            double every = seconds <= 12 ? 1 : seconds <= 35 ? 5 : 10;
+            for (double s = 0; s <= seconds + 0.001; s += every) TimeLabel(dc, s.ToString("0", CultureInfo.InvariantCulture) + " s", Left + PlotWidth * s / seconds);
+
+            List<Point> usual = new List<Point>(), late = new List<Point>();
+            for (int i = 1; i < _run.T.Length; i++)
+            {
+                if (_result.Waits[i] < Wait.Early) continue;
+                (IsLate(_result.Waits[i]) ? late : usual).Add(new Point(Left + PlotWidth * _run.T[i] / 1e6 / seconds, y(Math.Min(cap, (_run.T[i] - _run.T[i - 1]) / 1000))));
+            }
+            Blocks(dc, Pixel.Mid, 2, usual);
+            Blocks(dc, Pixel.Lit, 6, late);
+        }
+    }
+
+    /// <summary>The path the mouse reported in a short stretch: a block for each report, larger for late ones.</summary>
+    public class PathChart : ChartBase
+    {
+        RunData _run;
+        RunResult _result;
+        int _first, _end;
+
+        public void Show(RunData run, RunResult result, double fromSec, double toSec)
+        {
+            _run = run;
+            _result = result;
+            _first = Analyzer.FirstAt(run.T, fromSec * 1e6);
+            _end = Analyzer.FirstAt(run.T, toSec * 1e6);
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (_run == null || _end - _first < 2) return;
+            var at = new Point[_end - _first];
+            double x = 0, y = 0, left = double.MaxValue, right = double.MinValue, top = double.MaxValue, bottom = double.MinValue;
+            for (int k = 0; k < at.Length; k++)
+            {
+                x += _run.Dx[_first + k];
+                y += _run.Dy[_first + k];
+                at[k] = new Point(x, y);
+                left = Math.Min(left, x); right = Math.Max(right, x);
+                top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+            }
+            const double Edge = 6;
+            double zoom = Math.Min((ActualWidth - 2 * Edge) / Math.Max(1, right - left), (ActualHeight - 2 * Edge) / Math.Max(1, bottom - top));
+            if (zoom <= 0) return;
+            for (int k = 0; k < at.Length; k++)
+                at[k] = new Point(ActualWidth / 2 + (at[k].X - (left + right) / 2) * zoom, ActualHeight / 2 + (at[k].Y - (top + bottom) / 2) * zoom);
+
+            var line = new StreamGeometry();
+            using (var c = line.Open())
+            {
+                c.BeginFigure(at[0], false, false);
+                for (int k = 1; k < at.Length; k++) c.LineTo(at[k], true, false);
+            }
+            dc.DrawGeometry(null, Grid, line);
+            List<Point> usual = new List<Point>(), late = new List<Point>();
+            for (int k = 0; k < at.Length; k++) (IsLate(_result.Waits[_first + k]) ? late : usual).Add(at[k]);
+            Blocks(dc, Pixel.Mid, 2, usual);
+            Blocks(dc, Pixel.Lit, 6, late);
         }
     }
 
