@@ -73,6 +73,20 @@ namespace MouseMan
             return got != uint.MaxValue && got > 0 && m.Type == 0;
         }
 
+        /// <summary>
+        /// When the message being handled arrived, given the time now, both in milliseconds. Differs from now
+        /// only when this program was too busy to read it at once.
+        /// </summary>
+        public static double Arrived(double now) { return Arrived(now, Environment.TickCount, GetMessageTime()); }
+
+        public static double Arrived(double now, int tick, int messageTick)
+        {
+            // Windows stamps messages in steps of up to 16 ms, too coarse for a click. So a wait counts only beyond one step.
+            return now - Math.Max(0, unchecked(tick - messageTick) - 16);
+        }
+
+        [DllImport("user32.dll")] static extern int GetMessageTime();
+
         [DllImport("user32.dll")]
         static extern uint GetRawInputData(IntPtr h, uint cmd, byte[] data, ref uint size, uint headerSize);
 

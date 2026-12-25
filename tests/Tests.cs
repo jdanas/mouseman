@@ -178,6 +178,17 @@ namespace MouseMan
                 new Fake { Hold = us => Math.Ceiling(us / 2000 - 0.01) * 2000 },
                 r => r.RateHz == 1000 && r.Lost < 5);
 
+            foreach (int ms in new[] { 15, 25, 150 })
+            {
+                double until = 4e6 + ms * 1000;
+                Expect("one " + ms + " ms hiccup of the PC is not a freeze of the mouse", new Fake { Hold = us => us > 4e6 && us < until ? until : us },
+                    r => r.Freezes == 0 && r.Lost == 0 && r.Verdict <= Verdict.Good && !r.Tips.Exists(x => x.Contains("went silent")));
+            }
+            Expect("a 100 ms hiccup at 8000 Hz is not a freeze either", new Fake { Hz = 8000, JitterUs = 8, Hold = us => us > 4e6 && us < 4.1e6 ? 4.1e6 : us },
+                r => r.Freezes == 0 && r.Lost == 0);
+            Expect("a freeze is found when the PC hiccups elsewhere",
+                new Fake { Drop = (i, us) => us > 6e6 && us < 6.025e6, Hold = us => us > 4e6 && us < 4.025e6 ? 4.025e6 : us },
+                r => r.Freezes == 1 && r.Lost > 20 && r.Lost < 27 && r.Score <= 4);
             Expect("a 150 ms dropout mid-swipe is a freeze", new Fake { Drop = (i, us) => us > 4e6 && us < 4.15e6 },
                 r => r.Freezes == 1 && r.Lost > 140 && r.LongestGapMs > 149 && r.Verdict >= Verdict.Uneven);
             Expect("a mouse that dies mid-swipe is a freeze", new Fake { Drop = (i, us) => us > 6e6 },
@@ -405,6 +416,21 @@ namespace MouseMan
             bool bounced = b.Press(68); b.Release(120);
             Check("a press 8 ms after release is a bounce", bounced && b.Bounces == 1 && b.FastestRepressMs == 8, b.Bounces.ToString());
 
+            int clicks = 0, bounces = 0;
+            for (int stall = 0; stall <= 300; stall += 50)
+                for (int from = 0; from < 240; from++)
+                {
+                    b = BehindBy(stall, from, 60, 60);
+                    clicks += b.Presses;
+                    bounces += b.Bounces;
+                }
+            Check("clicks read late by a busy PC are not bounces", clicks == 7 * 240 * 5 && bounces == 0, bounces + " in " + clicks);
+            b = BehindBy(0, 0, 60, 24);
+            Check("without a stall the exact time counts", b.Bounces == 4, b.Bounces.ToString());
+            b = BehindBy(200, 100, 60, 5);
+            Check("a real bounce is found even when read late", b.Bounces == 4, b.Bounces.ToString());
+            Check("the clock of Windows may start over", RawInput.Arrived(1000, int.MinValue + 50, int.MaxValue - 49) == 916, RawInput.Arrived(1000, int.MinValue + 50, int.MaxValue - 49).ToString());
+
             var k = new MouseKeys();
             for (int i = 0; i < 2; i++)
             {
@@ -424,6 +450,21 @@ namespace MouseMan
             w = new WheelStats();
             w.Step(-120, 0); w.Step(-120, 40); w.Step(120, 600); w.Step(120, 640); w.Step(-120, 1200);
             Check("changing direction on purpose is not a jump", w.Jumps == 0, w.Jumps.ToString());
+        }
+
+        /// <summary>Five clicks, read by a program that does nothing for a while. Times are in milliseconds.</summary>
+        static ButtonStats BehindBy(int stall, double from, double hold, double gap)
+        {
+            Func<double, int> tick = ms => (int)(Math.Floor(ms / 15.625) * 15.625);
+            Func<double, double> read = ms => ms > from && ms < from + stall ? from + stall : ms;
+            var b = new ButtonStats();
+            for (int i = 0; i < 5; i++)
+            {
+                double down = i * (hold + gap), up = down + hold;
+                b.Press(RawInput.Arrived(read(down), tick(read(down)), tick(down)));
+                b.Release(RawInput.Arrived(read(up), tick(read(up)), tick(up)));
+            }
+            return b;
         }
 
         static void Saving()
