@@ -11,18 +11,14 @@ jobs:
       - name: Start the app and look at it
         run: |
           mkdir out | Out-Null
+          copy LICENSE out\LICENSE.txt
           copy build\MouseMan.exe, build\MouseMan.exe.config out
           $p = Start-Process out\MouseMan.exe -PassThru
           Start-Sleep 5
           $p.Refresh()
           if ($p.HasExited) { throw "MouseMan closed with code $($p.ExitCode)" }
           "Window title: $($p.MainWindowTitle), responding: $($p.Responding)"
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
-          $i.Save("$PWD\screen.png")
           Stop-Process $p
           Get-FileHash out\MouseMan.exe | Format-List
       - uses: actions/upload-artifact@v4
-        with: { name: MouseMan, path: "out/*\nscreen.png" }
+        with: { name: MouseMan-test-build, path: out }
