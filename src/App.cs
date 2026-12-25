@@ -50,6 +50,7 @@ namespace MouseMan
         Overlay _overlay;
         int _expected;
         int _duration = 10;
+        bool _game = true;              // circles to catch during the test, or a plain dark screen
 
         // Live rate: what each mouse sent since the last refresh
         class Live { public int Count; public long First, Last; }
@@ -107,6 +108,7 @@ namespace MouseMan
             Options("Expected", new[] { 0, 125, 250, 500, 1000, 2000, 4000, 8000 }, 0,
                 v => v == 0 ? "Not sure" : Analyzer.Num(v), v => _expected = v);
             Options("Duration", new[] { 10, 30, 60 }, 10, v => v + " s", v => _duration = v);
+            Options("TestScreen", new[] { 1, 0 }, 1, v => v == 1 ? "Circle game" : "Plain", v => _game = v == 1);
 
             Get<RadioButton>("TabCheckup").Checked += delegate { ShowPage("PageCheckup"); };
             Get<RadioButton>("TabActuation").Checked += delegate { ShowPage("PageActuation"); StartTravel(); };
@@ -265,7 +267,7 @@ namespace MouseMan
             }
             if (m.ButtonFlags != 0)
             {
-                double ms = now * 1000.0 / Stopwatch.Frequency;
+                double ms = RawInput.Arrived(now * 1000.0 / Stopwatch.Frequency);
                 OnButtons(m, ms);
                 Mimic(m);
                 if (_travelMoving) OnTravelButtons(RawInput.DeviceId(m.Device), m.ButtonFlags, ms, RawInput.DeviceName(m.Device));
@@ -334,7 +336,7 @@ namespace MouseMan
             c.Ready += () => Window.Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_capture != c) return;
-                _overlay = new Overlay(c, _duration, mi.rcMonitor);
+                _overlay = new Overlay(c, _duration, mi.rcMonitor, _game);
                 _overlay.Show();
             }));
             c.Done += (run, why) => Window.Dispatcher.BeginInvoke(new Action(() => TestDone(run, why)));
@@ -347,7 +349,8 @@ namespace MouseMan
             _held = "";
             _mascot.Press("");
             Mascot.Resting = false;
-            if (_overlay != null) { _overlay.Close(); _overlay = null; }
+            CircleGame game = null;
+            if (_overlay != null) { game = _overlay.Game; _overlay.Close(); _overlay = null; }
             RawInput.Listen(_handle, false);
             Window.Activate();
             Get<Button>("Start").IsEnabled = true;
@@ -358,6 +361,7 @@ namespace MouseMan
             run.Name = NameFor(run.Device);
             RunResult r = Analyzer.Analyze(run);
             ShowResult(run, r);
+            if (game != null && game.Caught + game.Missed > 0) Say(GameResult(game, r.Verdict));
             if (r.Verdict == Verdict.NotEnough) return;     // nothing worth keeping
             string what = "result";
             try
@@ -372,6 +376,15 @@ namespace MouseMan
                 Say("The " + what + " could not be saved: " + e.Message);
             }
             RefreshHistory();
+        }
+
+        /// <summary>How the game went, in words. Kept apart from the result of the mouse, which it says nothing about.</summary>
+        public static string GameResult(CircleGame g, Verdict mouse)
+        {
+            return "You caught " + Analyzer.Num(g.Caught) + " of " + Analyzer.Num(g.Caught + g.Missed) + " circles, for " + Analyzer.Num(g.Points)
+                + " points. Your longest run was " + Analyzer.Num(g.BestCombo) + ". This doesn't count toward the mouse's score."
+                // Drawing takes some of the PC's time. On a slow or busy one that could look like a fault of the mouse.
+                + (mouse == Verdict.Steady || mouse == Verdict.NotEnough ? "" : " To rule out that the game slowed your PC down, test once more with the plain screen.");
         }
 
         void Say(string text)
@@ -942,24 +955,47 @@ namespace MouseMan
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
     }
 
-    /// <summary>The countdown shown on top of the dark test window. Never takes the focus.</summary>
+    /// <summary>What is shown on top of the dark test window: a countdown, or the circle game. Never takes the focus.</summary>
     class Overlay : Window
     {
         readonly DispatcherTimer _timer = new DispatcherTimer();
+        /// <summary>The game being played, or null.</summary>
+        public readonly CircleGame Game;
 
-        public Overlay(Capture capture, int duration, RECT monitor)
+        public Overlay(Capture capture, int duration, RECT monitor, bool play)
         {
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             ShowActivated = false;
             ShowInTaskbar = false;
             Topmost = true;
-            Width = 560;
-            Height = 220;
+            Cursor = Cursors.None;
             Background = Pixel.Paint('k');     // dark in either theme, like the test window behind it
             Foreground = Pixel.Paint('w');
             FontFamily = new FontFamily("Segoe UI");
+            if (play) Game = ShowGame(capture, duration);
+            else ShowCountdown(capture, duration);
 
+            SourceInitialized += delegate
+            {
+                IntPtr h = new WindowInteropHelper(this).Handle;
+                const int ExStyle = -20, NoActivate = 0x08000000, ToolWindow = 0x80;
+                SetWindowLongW(h, ExStyle, GetWindowLongW(h, ExStyle) | NoActivate | ToolWindow);
+                // Twice: the first move can land on a monitor with another scale, which resizes it.
+                for (int i = 0; i < 2; i++)
+                    if (play) Fill(h, monitor); else Center(h, monitor);
+            };
+        }
+
+        public static string Countdown(double elapsed, int duration)
+        {
+            return Math.Max(0, Math.Ceiling(elapsed < 0 ? -elapsed : duration - elapsed)).ToString("0");
+        }
+
+        void ShowCountdown(Capture capture, int duration)
+        {
+            Width = 560;
+            Height = 220;
             var big = new PixelText { Size = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 24) };
             var small = new TextBlock { FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center };
             var esc = new TextBlock { Text = "Esc to stop", FontSize = 14, Foreground = Pixel.Paint('t'), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
@@ -973,7 +1009,7 @@ namespace MouseMan
             {
                 double e = capture.Elapsed;
                 // Only changes once a second: drawing is work the measurement should not compete with.
-                big.Text = Math.Max(0, Math.Ceiling(e < 0 ? -e : duration - e)).ToString("0");
+                big.Text = Countdown(e, duration);
                 small.Text = e < 0 ? "Start moving the mouse in quick circles" : "Measuring. Keep circling.";
             };
             update();
@@ -981,16 +1017,38 @@ namespace MouseMan
             _timer.Tick += delegate { update(); };
             _timer.Start();
             Closed += delegate { _timer.Stop(); };
+        }
 
-            SourceInitialized += delegate
+        CircleGame ShowGame(Capture capture, int duration)
+        {
+            var screen = new CircleScreen(new CircleGame(Environment.TickCount), duration);
+            Content = screen;
+            long lastX, lastY;
+            capture.Moved(out lastX, out lastY);
+            double last = capture.Elapsed;
+            EventHandler frame = delegate
             {
-                IntPtr h = new WindowInteropHelper(this).Handle;
-                const int ExStyle = -20, NoActivate = 0x08000000, ToolWindow = 0x80;
-                SetWindowLongW(h, ExStyle, GetWindowLongW(h, ExStyle) | NoActivate | ToolWindow);
-                // Twice: the first move can land on a monitor with another scale, which resizes it.
-                Center(h, monitor);
-                Center(h, monitor);
+                double now = capture.Elapsed;
+                if (now - last < 0.0095) return;    // 60 to 100 frames a second will do, whatever the screen can show
+                long x, y;
+                capture.Moved(out x, out y);
+                screen.Step(x - lastX, y - lastY, now - last, now);
+                lastX = x;
+                lastY = y;
+                last = now;
             };
+            CompositionTarget.Rendering += frame;
+            Closed += delegate { CompositionTarget.Rendering -= frame; };
+            return screen.Game;
+        }
+
+        /// <summary>
+        /// Covers the monitor except for the bottom edge. The hidden pointer is held there, over the window
+        /// below, which is as dark as this one.
+        /// </summary>
+        static void Fill(IntPtr h, RECT m)
+        {
+            SetWindowPos(h, new IntPtr(-1), m.Left, m.Top, m.Right - m.Left, m.Bottom - m.Top - 4, 0x10);
         }
 
         static void Center(IntPtr h, RECT m)

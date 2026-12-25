@@ -29,7 +29,7 @@ It builds with the C# compiler that is part of Windows 10 and 11, so there is no
 
 The checkup has three steps, and a side column shows your live polling rate and progress.
 
-- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came. Further down: how the waits are spread, the rate during the slowest 1% of waits, the worst second, and whether the mouse keeps up when you move it fast.
+- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds, and catch the numbered circles on the screen as you go. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came. Further down: how the waits are spread, the rate during the slowest 1% of waits, the worst second, and whether the mouse keeps up when you move it fast.
 - **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
 - **Wheel**: finds steps that go against the direction you scroll.
 - **Actuation**: for mice with magnetic buttons, shows how deep you press, live. For any other mouse, shows when its buttons go on and off. See below.
@@ -41,6 +41,10 @@ The mouse in the side column follows yours: it leans when you move, lights the b
 **Dark mode** is a switch at the top right. It turns the page, the mouse and the bottle caps black, grey and white, with a few cherry accents. Your choice is kept in `settings.txt` in `Documents\MouseMan`.
 
 ![The polling step in dark mode, with example data](docs/dark.png)
+
+![The circle game during a polling test](docs/circles.png)
+
+The circle game works with any mouse speed and in both directions, and a long run without a miss is your combo. It is only there to make circling less dull: it has no part in the score of the mouse. For the most careful measurement, at 4,000 Hz and up, or on a slow PC, choose **Plain** under **On screen** to get a dark screen with just a countdown.
 
 It needs no admin rights, never goes online, and changes no Windows or mouse settings.
 
@@ -104,7 +108,7 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - **On time** means within half a slot of when it was due. At 1,000 Hz a slot is 1 ms.
 - **Rhythm** is how far a typical gap between two reports is from the expected one. 100% means every gap is the same.
 - **Late or missing**: if the reports after a gap are squeezed together and the count works out, they were late. Otherwise they are missing.
-- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after. Lifting the mouse looks the same.
+- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after, with reports that never came. If they all arrive afterwards they count as late, not as a freeze. Lifting the mouse looks the same as a freeze.
 
 In a review:
 
@@ -122,6 +126,7 @@ In a review:
 ## Where things are
 
 - `src/Capture.cs`: records reports on its own thread
+- `src/CircleGame.cs`: the circle game shown during a polling test
 - `src/Analyzer.cs`: works out the rate, faults and verdict
 - `src/SwitchTester.cs`: false clicks, wheel jumps, and buttons that send keys
 - `src/ClickTravel.cs`, `src/TravelDrivers.cs`: ask a magnetic mouse how far its buttons are pressed
@@ -137,7 +142,7 @@ In a review:
 
 ## Look
 
-The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, and everything is black, white and grey.
+The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in cherry red and cream, or in black, grey and white in dark mode.
 
 ## License
 

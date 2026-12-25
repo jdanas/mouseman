@@ -57,6 +57,7 @@ namespace MouseMan
             m.ShowPage("PageHistory");
             Shot(m, dir, "6-history");
             Actuation(dir);
+            Circles(Path.Combine(dir, "9-circles.png"), 1280, 800);
             return Review(dir, ExampleMice(), "7-review");
         }
 
@@ -112,6 +113,27 @@ namespace MouseMan
                     Travel = Math.Max(0, (int)(100 * Math.Sin(ms / 400.0))), Actuation = 43, TravelNote = "of your deepest press", ActuationNote = "measured, from your presses" } });
             m.MoveTravelCharts(end);
             Shot(m, dir, "9-actuation-heard");
+        }
+
+        /// <summary>The circle game a few seconds into a test, with a made-up hand playing it.</summary>
+        static void Circles(string path, int width, int height)
+        {
+            var screen = new CircleScreen(new CircleGame(11), 10) { UseLayoutRounding = true };
+            System.Windows.Documents.TextElement.SetForeground(screen, Pixel.Paint('w'));
+            System.Windows.Documents.TextElement.SetFontFamily(screen, new FontFamily("Segoe UI"));
+            screen.Measure(new Size(width, height));
+            screen.Arrange(new Rect(0, 0, width, height));
+            screen.UpdateLayout();
+            double at = -Capture.LeadInSec;
+            Tests.Hand(screen.Game, 1.6, 800, 7.1, null, null, 60, (dx, dy) => screen.Step(dx, dy, 1 / 60.0, at += 1 / 60.0));
+            screen.Measure(new Size(width, height));
+            screen.Arrange(new Rect(0, 0, width, height));
+            screen.UpdateLayout();
+            var bmp = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(screen);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(path)) png.Save(f);
         }
 
         /// <summary>Two made-up mice with a good number of tests, for the pictures of the review.</summary>

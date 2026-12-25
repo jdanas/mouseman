@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -327,6 +328,17 @@ namespace MouseMan
         string _pressed = "", _tested = "";
 
         public Sprite() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
+
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            return AutomationProperties.GetName(this) == "" ? null : new Peer(this);
+        }
+
+        class Peer : FrameworkElementAutomationPeer
+        {
+            public Peer(Sprite owner) : base(owner) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Image; }
+        }
 
         /// <summary>Which of the letters L R M F B to light.</summary>
         public void Light(string pressed, string tested)
