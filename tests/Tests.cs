@@ -369,7 +369,13 @@ namespace MouseMan
             Check("very different tests are called out", m.Trust == "It varies", m.Trust);
             Check("checks of the same button add up", m.Buttons.Count == 1 && m.Buttons[0].Count == 100 && m.Buttons[0].Faults == 1 && m.Buttons[0].HoldMs == 90, m.Buttons[0].Count.ToString());
             Check("the overall score is the lowest tested part", m.Parts.Count == 2 && m.Weakest.Name == "Buttons" && Math.Abs(m.Score - 7) < 0.01, m.Score.ToString());
-            Check("a rate below the set one is mentioned", mice[0].Findings.Exists(f => f.StartsWith("In 1 test it ran slower")) && mice[0].Tests == 1, "");
+            Check("a rate below the set one is mentioned", mice[0].Findings.Exists(f => !f.Good && f.Text == "Slower than the rate it was set to in 1 test.") && mice[0].Tests == 1, "");
+            Func<bool, string> said = good => string.Join(" ", m.Findings.FindAll(f => f.Good == good).ConvertAll(f => f.Text).ToArray());
+            Check("a false click is a weak point, no freezes a good one", said(false).Contains("Left button: 1 false click in 100.") && said(true).Contains("No freezes."), said(true) + " / " + said(false));
+            Check("tests that differ are a weak point", said(false).Contains("5 tests scored "), said(false));
+            Check("the graphs show the middle test, not the bad one", m.Best.Typical.Result.Score == m.Best.Score, m.Best.Typical.Result.Score.ToString());
+            Check("the waits are those of the middle test, the missing ones of all", Math.Abs(m.Best.TypicalMs - 1) < 0.05 && m.Best.Lost > 3000, m.Best.TypicalMs + " " + m.Best.Lost);
+            Check("the text has the good and weak points", Reviewer.AsText(m).Contains("**Good**") && Reviewer.AsText(m).Contains("- Left button: 1 false click in 100."), Reviewer.AsText(m));
             tests.Add(Tested("Receiver", "Slow one", 9, new Fake()));
             Check("two names on one receiver stay apart", Reviewer.Build(tests, checks).Count == 4, Reviewer.Build(tests, checks).Count.ToString());
             Check("the text has a line for each rate", Reviewer.AsText(m).Contains("| 4,000 Hz | 1 |") && Reviewer.AsText(m).Contains("| 1,000 Hz | 5 |"), Reviewer.AsText(m));
@@ -409,6 +415,8 @@ namespace MouseMan
                 List<MouseReview> all = new ReviewLoader(store).Load();
                 Check("saved tests and checks come back as one mouse", all.Count == 1 && all[0].Name == "My mouse" && all[0].Parts.Count == 3 && store.List()[0].Mouse == "My mouse", all.Count.ToString());
                 s.ShowReviews(all);
+                Check("the review opens the whole recording for its graphs", all[0].Recording != null && all[0].Recording.Result.Waits.Length == all[0].Recording.Run.T.Length && all[0].Recording.Run.T.Length > 0, "");
+                Check("reading again keeps it open", new Func<bool>(() => { var l = new ReviewLoader(store); return l.Load()[0].Recording == l.Load()[0].Recording; })(), "read twice");
                 Check("the page shows it", ((System.Windows.Controls.TextBlock)s.Window.FindName("ReviewName")).Text == "My mouse", "");
                 s.ShowReviews(new List<MouseReview>());
             }
