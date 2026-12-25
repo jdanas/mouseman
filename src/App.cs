@@ -225,7 +225,7 @@ namespace MouseMan
                 s.Count++;
             }
             if (m.ButtonFlags != 0)
-                OnButtons(m, now * 1000.0 / Stopwatch.Frequency);
+                OnButtons(m, RawInput.Arrived(now * 1000.0 / Stopwatch.Frequency));
             return IntPtr.Zero;
         }
 
