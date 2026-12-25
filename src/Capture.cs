@@ -28,6 +28,7 @@ namespace MouseMan
         int _count, _deviceCount;
 
         long _begin, _end;
+        long _movedX, _movedY;          // everything so far, also during the countdown
         volatile string _stop;          // why the test ended early, or null
         IntPtr _window;
         WndProc _proc;                  // kept alive while Windows holds a pointer to it
@@ -56,6 +57,13 @@ namespace MouseMan
             get { return (Stopwatch.GetTimestamp() - Interlocked.Read(ref _begin)) / (double)Stopwatch.Frequency; }
         }
 
+        /// <summary>How far the mouse has moved in all since the window came up, in counts. For showing it, not for judging.</summary>
+        public void Moved(out long x, out long y)
+        {
+            x = Interlocked.Read(ref _movedX);
+            y = Interlocked.Read(ref _movedY);
+        }
+
         public void Start()
         {
             var th = new Thread(Run);
@@ -76,6 +84,7 @@ namespace MouseMan
                 Open();
                 GC.Collect();
                 GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
+                KeepMemory();
 
                 _begin = Stopwatch.GetTimestamp() + (long)(_leadIn * Stopwatch.Frequency);
                 _end = _begin + (long)(_duration * Stopwatch.Frequency);
@@ -90,12 +99,24 @@ namespace MouseMan
             }
             finally
             {
+                // The mode is a different one if the memory ran out and there was a collection after all.
+                if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) GC.EndNoGCRegion();
                 GCSettings.LatencyMode = oldMode;
                 ClipCursor(IntPtr.Zero);
                 SetCursorPos(pointer.X, pointer.Y);
                 if (_window != IntPtr.Zero) DestroyWindow(_window);
             }
             if (Done != null) Done(run, _stop);
+        }
+
+        /// <summary>
+        /// Sets memory aside for everything the screen needs during the test. A garbage collection would stop
+        /// this thread as well, and the reports would look late.
+        /// </summary>
+        static void KeepMemory()
+        {
+            try { GC.TryStartNoGCRegion(100 << 20); }
+            catch (ArgumentOutOfRangeException) { }     // more than this PC allows: then collections stay short, as set
         }
 
         void Open()
@@ -143,8 +164,12 @@ namespace MouseMan
                 if (msg.message == RawInput.WM_INPUT)
                 {
                     RawMouse m;
-                    if (now >= _begin && now < _end && RawInput.Read(msg.lParam, out m) && !m.IsAbsolute)
-                        Record(now, ref m);
+                    if (now < _end && RawInput.Read(msg.lParam, out m) && !m.IsAbsolute)
+                    {
+                        if (now >= _begin) Record(now, ref m);
+                        Interlocked.Add(ref _movedX, m.X);
+                        Interlocked.Add(ref _movedY, m.Y);
+                    }
                     DefWindowProcW(msg.hwnd, msg.message, msg.wParam, msg.lParam);
                 }
                 else if (msg.message == 0x100 && (int)msg.wParam == 0x1B) // Esc

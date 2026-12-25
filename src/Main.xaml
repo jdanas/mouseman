@@ -270,15 +270,19 @@
                   <StackPanel x:Name="Body1" Margin="0,12,0,0">
                     <p:PixelBox Style="{StaticResource Inset}">
                       <StackPanel>
-                        <TextBlock Style="{StaticResource Body}">Move the mouse in quick circles, without lifting it, until the countdown ends. The screen goes dark while it measures. Esc stops it.</TextBlock>
+                        <TextBlock Style="{StaticResource Body}">Move the mouse in quick circles, without lifting it, until the countdown ends. Catch the numbered circles as you go, or pick a plain dark screen. Esc stops it.</TextBlock>
                         <TextBlock Text="What is your mouse set to?" FontWeight="SemiBold" Margin="0,18,0,8"/>
                         <WrapPanel x:Name="Expected"/>
-                        <WrapPanel Margin="0,10,0,0">
-                          <StackPanel Margin="0,0,28,0">
+                        <WrapPanel>
+                          <StackPanel Margin="0,10,28,0">
                             <TextBlock Text="Test for" FontWeight="SemiBold" Margin="0,0,0,8"/>
                             <StackPanel x:Name="Duration" Orientation="Horizontal"/>
                           </StackPanel>
-                          <StackPanel>
+                          <StackPanel Margin="0,10,28,0">
+                            <TextBlock Text="On screen" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <StackPanel x:Name="TestScreen" Orientation="Horizontal"/>
+                          </StackPanel>
+                          <StackPanel Margin="0,10,0,0">
                             <TextBlock Text="Note to self (optional)" FontWeight="SemiBold" Margin="0,0,0,8"/>
                             <p:PixelBox Corner="Small" Stroke="{x:Static p:Pixel.Rule}" Padding="8,5" Width="230">
                               <TextBox x:Name="RunLabel" MaxLength="60" Background="Transparent" BorderThickness="0" Foreground="{x:Static p:Pixel.Ink}"

@@ -24,6 +24,7 @@ namespace MouseMan
             OldFiles();
             Clicking();
             Reviews();
+            Circles();
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;
@@ -81,6 +82,74 @@ namespace MouseMan
         {
             RunResult r = Analyzer.Analyze(f.Make());
             Check(what, ok(r), Show(r));
+        }
+
+        // ---- the circle game ----
+
+        /// <summary>Plays the game with a hand that draws circles, 60 frames a second.</summary>
+        static CircleGame Play(double turnsPerSec, double counts, double seconds, Func<double, double> drift = null, Func<double, double> way = null, double fps = 60)
+        {
+            var g = new CircleGame(5);
+            Hand(g, turnsPerSec, counts, seconds, drift, way, fps);
+            return g;
+        }
+
+        public static void Hand(CircleGame g, double turnsPerSec, double counts, double seconds, Func<double, double> drift = null, Func<double, double> way = null, double fps = 60, Action<double, double> step = null)
+        {
+            double angle = 0, x = counts, y = 0;
+            for (int i = 1; i <= seconds * fps; i++)
+            {
+                double t = i / fps;
+                angle += turnsPerSec * 2 * Math.PI / fps * (way == null ? 1 : way(t));
+                double nx = counts * Math.Cos(angle) + (drift == null ? 0 : drift(t)), ny = counts * Math.Sin(angle);
+                double dx = Math.Round(nx) - Math.Round(x), dy = Math.Round(ny) - Math.Round(y);
+                if (step == null) g.Move(dx, dy, 1 / fps); else step(dx, dy);
+                x = nx;
+                y = ny;
+            }
+        }
+
+        static void Circles()
+        {
+            Console.WriteLine("Circle game");
+            Func<CircleGame, string> show = g => g.Caught + " caught, " + g.Missed + " missed, best " + g.BestCombo + ", " + g.Points + " points, " + g.Turns.ToString("0.00") + " turns a second";
+            // Hands and mice differ: small and large circles, slow and quick ones, 400 to 6,400 DPI.
+            foreach (double turns in new[] { 1.0, 2, 4 })
+                foreach (double counts in new[] { 100.0, 800, 6000 })
+                {
+                    CircleGame g = Play(turns, counts, 10);
+                    // On average there is a circle every 100 degrees.
+                    Check(turns + " turns a second, " + counts + " counts wide, catches them", g.Caught > 10 * turns * 3 && g.Missed <= 3 && Math.Abs(g.Turns - turns) < 0.15 * turns, show(g));
+                }
+            CircleGame left = Play(-2, 800, 10);
+            Check("the other way round works as well", left.Caught > 60 && left.Missed <= 3 && left.Direction == -1, show(left));
+            CircleGame moving = Play(2, 800, 10, t => 400 * t);
+            Check("a hand that drifts keeps its circles", moving.Caught > 60 && moving.Missed <= 3, show(moving));
+            CircleGame turned = Play(2, 800, 10, null, t => t < 5 ? 1 : -1);
+            Check("turning round costs nothing", turned.Caught > 55 && turned.Missed <= 5 && turned.Direction == -1, show(turned));
+            CircleGame slowPc = Play(2, 800, 10, null, null, 20);
+            Check("20 frames a second is enough to play", slowPc.Caught > 50, show(slowPc));
+
+            CircleGame still = Play(0, 800, 10);
+            Check("without moving nothing is caught or missed", still.Caught + still.Missed == 0 && Math.Abs(still.Turns) < 0.01, show(still));
+            var line = new CircleGame(5);
+            for (int i = 0; i < 600; i++) line.Move(Math.Round(200 * Math.Cos(i / 60.0 * 4 * Math.PI)), 0, 1 / 60.0);
+            Check("going back and forth does not play itself", line.Caught < 20, show(line));
+
+            CircleGame reset = Play(2, 800, 3);
+            reset.ResetScore();
+            Check("practice in the countdown does not count", reset.Caught + reset.Missed + reset.Points + reset.Combo + reset.BestCombo == 0 && reset.Spots.Count == CircleGame.Ahead, show(reset));
+            foreach (bool play in new[] { true, false })
+            {
+                // Without the capture running there is nothing to show yet, but the window must build.
+                var overlay = new Overlay(new Capture(new RECT { Right = 800, Bottom = 600 }, 1), 10, new RECT { Right = 800, Bottom = 600 }, play);
+                Check("the test screen with the game " + (play ? "on" : "off") + " builds", (overlay.Game != null) == play, "no");
+                overlay.Close();
+            }
+            CircleGame sum = Play(2, 800, 10);
+            Check("every catch is worth 100 or 300", sum.Points % 100 == 0 && sum.Points >= 100 * sum.Caught && sum.Points <= 300 * sum.Caught && sum.BestCombo <= sum.Caught, show(sum));
+            string fine = MainScreen.GameResult(sum, Verdict.Steady), poor = MainScreen.GameResult(sum, Verdict.Uneven);
+            Check("a poor result with the game on suggests the plain screen", poor.Contains("plain screen") && !fine.Contains("plain screen"), poor);
         }
 
         static void Polling()
