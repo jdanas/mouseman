@@ -2,7 +2,7 @@ MouseMan's own pixel lettering and pictures.
 Letters: "glyph X rows", top to bottom, 7 rows plus up to 2 below the baseline.
 Pictures: "sprite name rows". # is ink, - is background, . is empty, o is a surface.
 L R M F B are mouse buttons that light up.
-Small letters are colours that stay the same in dark mode: r cherry, h hot, d wine, w foam, t tan, g gold, b brass,
+Small letters are colours of their own, which the caps swap for greys in dark mode: r cherry, h hot, d wine, w foam, t tan, g gold, b brass,
 k cola, n and m greys. The wordmark is drawn from the typeface Galada (SIL Open Font License).
 
 glyph A .###. #...# #...# ##### #...# #...# #...#

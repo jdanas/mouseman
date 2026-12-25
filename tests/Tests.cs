@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace MouseMan
 {
@@ -87,6 +88,29 @@ namespace MouseMan
             Check("left alone it falls asleep", mouse.Asleep, "awake");
             mouse.Press("L");
             Check("a click wakes it", !mouse.Asleep, "asleep");
+            Check("it is in colour in Cherry Classic", Coloured(mouse) > 0, "grey");
+            Pixel.Dark = true;
+            Check("and black, grey and white in dark mode", Coloured(mouse) == 0, Coloured(mouse) + " coloured pixels");
+            int caps = 0;
+            foreach (string cap in new[] { "steady", "good", "uneven", "unreliable" }) caps += Coloured(new Sprite { Picture = "cap-" + cap, Fades = true });
+            Check("so are the bottle caps", caps == 0, caps + " coloured pixels");
+            Check("the program icon keeps its colours", Coloured(new Sprite { Picture = "icon" }) > 0, "grey");
+            Pixel.Dark = false;
+        }
+
+        /// <summary>How many pixels of a drawing are not a shade of grey.</summary>
+        static int Coloured(FrameworkElement what)
+        {
+            what.Measure(new Size(500, 500));
+            what.Arrange(new Rect(what.DesiredSize));
+            what.UpdateLayout();
+            var bmp = new RenderTargetBitmap((int)what.ActualWidth, (int)what.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(what);
+            var px = new byte[bmp.PixelWidth * bmp.PixelHeight * 4];
+            bmp.CopyPixels(px, bmp.PixelWidth * 4, 0);
+            int n = 0;
+            for (int i = 0; i < px.Length; i += 4) if (px[i] != px[i + 1] || px[i] != px[i + 2]) n++;
+            return n;
         }
 
         // ---- made-up mice ----

@@ -908,7 +908,7 @@ namespace MouseMan
                 lines.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
                 var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
                 if (Pixel.Sprites.ContainsKey("cap-" + verdict))
-                    line.Children.Add(new Sprite { Picture = "cap-" + verdict, Size = 2, Margin = new Thickness(0, 0, 12, 0) });
+                    line.Children.Add(new Sprite { Picture = "cap-" + verdict, Size = 2, Fades = true, Margin = new Thickness(0, 0, 12, 0) });
                 line.Children.Add(lines);
                 recent.Children.Add(line);
             }

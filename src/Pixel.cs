@@ -35,6 +35,13 @@ namespace MouseMan
             { 'b', Tone("#A8661A", "#A8661A") }, { 'g', Tone("#F0AE2E", "#F0AE2E") }, { 't', Tone("#E3BD8A", "#E3BD8A") }, { 'w', Tone("#FFF0D4", "#FFF0D4") },
             { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
         };
+        /// <summary>The same colours for drawings that turn grey in dark mode.</summary>
+        static readonly Dictionary<char, Brush> Fading = new Dictionary<char, Brush>
+        {
+            { 'k', Tone("#140B0C", "#0C0C0C") }, { 'd', Tone("#7E0F1E", "#5C5C5C") }, { 'r', Tone("#C81E2A", "#858585") }, { 'h', Tone("#EE4433", "#BDBDBD") },
+            { 'b', Tone("#A8661A", "#7A7A7A") }, { 'g', Tone("#F0AE2E", "#CFCFCF") }, { 't', Tone("#E3BD8A", "#A3A3A3") }, { 'w', Tone("#FFF0D4", "#F2F2F2") },
+            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
+        };
 
         static bool _dark;
         /// <summary>Dark mode. Everything on the screen follows at once, because the brushes stay and only their colours change.</summary>
@@ -48,10 +55,10 @@ namespace MouseMan
             }
         }
 
-        public static Brush Paint(char letter)
+        public static Brush Paint(char letter, bool fades = false)
         {
             Brush b;
-            return Paints.TryGetValue(letter, out b) ? b : null;
+            return (fades ? Fading : Paints).TryGetValue(letter, out b) ? b : null;
         }
 
         /// <summary>The colour behind a brush.</summary>
@@ -82,10 +89,11 @@ namespace MouseMan
             }
         }
 
-        static Brush Tone(string day, string night)
+        /// <summary>A brush that is one colour in Cherry Classic and another in dark mode.</summary>
+        public static Brush Tone(string day, string night)
         {
             var t = new Tint { Day = (Color)ColorConverter.ConvertFromString(day), Night = (Color)ColorConverter.ConvertFromString(night) };
-            t.Color = t.Day;
+            t.Color = _dark ? t.Night : t.Day;
             Tints.Add(t);
             var b = new SolidColorBrush();
             // Bound rather than set: styles freeze the brushes they use, and a bound one can't be frozen.
@@ -313,6 +321,9 @@ namespace MouseMan
         public double Size { get { return (double)GetValue(SizeProperty); } set { SetValue(SizeProperty, value); } }
         public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty) ?? Pixel.Ink; } set { SetValue(ForegroundProperty, value); } }
 
+        /// <summary>Whether its own colours turn grey in dark mode. The program icon keeps them.</summary>
+        public bool Fades { get; set; }
+
         string _pressed = "", _tested = "";
 
         public Sprite() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
@@ -348,7 +359,7 @@ namespace MouseMan
                     else if (_pressed.IndexOf(c) >= 0) b = Pixel.Lit;
                     else if (_tested.IndexOf(c) >= 0 && (x + y) % 2 == 0) b = Pixel.Mid;
                     else if (c == 'F' || c == 'B') b = Pixel.Rule;     // side buttons have no outline of their own
-                    else b = Pixel.Paint(c) ?? Pixel.Page;
+                    else b = Pixel.Paint(c, Fades) ?? Pixel.Page;
                     dc.DrawRectangle(b, null, new Rect(x * u, y * u, u, u));
                 }
         }

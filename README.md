@@ -38,7 +38,9 @@ The checkup has three steps, and a side column shows your live polling rate and 
 
 The mouse in the side column follows yours: it leans when you move, lights the buttons you press, turns its wheel and fizzes harder at higher rates. In a result it shows the score, from full and fizzy to flat. It holds still while a test runs, and when animation effects are off in Windows.
 
-**Dark mode** is a switch at the top right. Your choice is kept in `settings.txt` in `Documents\MouseMan`.
+**Dark mode** is a switch at the top right. It turns the page, the mouse and the bottle caps black, grey and white, with a few cherry accents. Your choice is kept in `settings.txt` in `Documents\MouseMan`.
+
+![The polling step in dark mode, with example data](docs/dark.png)
 
 It needs no admin rights, never goes online, and changes no Windows or mouse settings.
 

@@ -22,8 +22,11 @@ namespace MouseMan
         static readonly int[] Hop = { 2, 4, 5, 5, 4, 2, 1 };
         static readonly string[] Z = { "###", ".#.", "###" };
 
-        static readonly Brush Hot = Fixed("#EE4433"), Cherry = Fixed("#C81E2A"), Wine = Fixed("#7E0F1E"), Syrup = Fixed("#3B0A12"),
-            Foam = Fixed("#FFF0D4"), Tan = Fixed("#E3BD8A"), Gold = Fixed("#F0AE2E"), Brass = Fixed("#A8661A");
+        // In dark mode it is black, grey and white, like the rest of the page.
+        static readonly Brush Hot = Pixel.Tone("#EE4433", "#8C8C8C"), Cherry = Pixel.Tone("#C81E2A", "#5C5C5C"),
+            Wine = Pixel.Tone("#7E0F1E", "#363636"), Syrup = Pixel.Tone("#3B0A12", "#0C0C0C"), Foam = Pixel.Tone("#FFF0D4", "#F2F2F2"),
+            Tan = Pixel.Tone("#E3BD8A", "#A3A3A3"), Gold = Pixel.Tone("#F0AE2E", "#CFCFCF"), Brass = Pixel.Tone("#A8661A", "#7A7A7A"),
+            Glass = Pixel.Tone("#FFF0D4", "#1A1A1A"), Shade = Pixel.Tone("#E3BD8A", "#363636"), OnGlass = Pixel.Tone("#3B0A12", "#F2F2F2");
 
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(Mascot),
             new FrameworkPropertyMetadata(3.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
@@ -189,8 +192,8 @@ namespace MouseMan
             return x == Half[row] || row == 0 || row == Bottom || x > Half[row - 1] || x > Half[row + 1];
         }
 
-        /// <summary>Lines and the face: light on the soda, dark on the empty glass.</summary>
-        void Line(int x, int row) { Set(x, row, row > Top ? Foam : Syrup); }
+        /// <summary>Lines and the face, which have to stand out from the soda and from the empty glass.</summary>
+        void Line(int x, int row) { Set(x, row, row > Top ? Foam : OnGlass); }
 
         void Line(int row, params int[] xs) { foreach (int x in xs) Line(x, row); }
 
@@ -208,7 +211,7 @@ namespace MouseMan
                     double u = (x + Half[row]) / (2.0 * Half[row]);
                     bool odd = (x + row) % 2 != 0;
                     Brush b;
-                    if (row < top) b = u > 0.8 || u > 0.62 && odd ? Tan : Foam;
+                    if (row < top) b = u > 0.8 || u > 0.62 && odd ? Shade : Glass;
                     else if (row == top) b = Foam;
                     else if (row < Seam && (x < 0 && left || x > 0 && right)) b = u > 0.75 && odd ? Brass : Gold;
                     else b = u < 0.16 ? Hot : u > 0.86 || u > 0.74 && odd ? Wine : Cherry;
@@ -305,13 +308,6 @@ namespace MouseMan
                     while (x < W && _cells[y * W + x] == b) x++;
                     if (b != null) dc.DrawRectangle(b, null, new Rect(from * u, y * u, (x - from) * u, u));
                 }
-        }
-
-        static Brush Fixed(string hex)
-        {
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
-            return b;
         }
     }
 }
