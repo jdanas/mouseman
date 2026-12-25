@@ -29,11 +29,15 @@ It builds with the C# compiler that is part of Windows 10 and 11, so there is no
 
 The checkup has three steps, and a side column shows your live polling rate and progress.
 
-- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came. Further down: how the waits are spread, the rate during the slowest 1% of waits, the worst second, and whether the mouse keeps up when you move it fast.
+- **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds, and catch the numbered circles on the screen as you go. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came. Further down: how the waits are spread, the rate during the slowest 1% of waits, the worst second, and whether the mouse keeps up when you move it fast.
 - **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
 - **Wheel**: finds steps that go against the direction you scroll.
 - **Review**: everything measured on one mouse, in one place. See below.
 - **History**: every polling test is saved in `Documents\MouseMan`, as a CSV with every report and a PNG picture of the charts. Both are named after the time of the test and the mouse. The list shows each score side by side, so you can compare mice. Click a test to open it again.
+
+![The circle game during a polling test](docs/circles.png)
+
+The circle game works with any mouse speed and in both directions, and a long run without a miss is your combo. It is only there to make circling less dull: it has no part in the score of the mouse. For the most careful measurement, at 4,000 Hz and up, or on a slow PC, choose **Plain** under **On screen** to get a dark screen with just a countdown.
 
 It needs no admin rights, never goes online, and changes no settings.
 
@@ -91,6 +95,7 @@ In a review:
 ## Where things are
 
 - `src/Capture.cs`: records reports on its own thread
+- `src/CircleGame.cs`: the circle game shown during a polling test
 - `src/Analyzer.cs`: works out the rate, faults and verdict
 - `src/SwitchTester.cs`: false clicks, wheel jumps, and buttons that send keys
 - `src/RawInput.cs`: talks to Windows, looks up mouse names
