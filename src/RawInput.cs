@@ -123,7 +123,13 @@ namespace MouseMan
         /// <summary>Maker and product number, the same for every part of one mouse. Empty if unknown.</summary>
         public static string DeviceId(IntPtr device)
         {
-            Match m = IdPattern.Match(DevicePath(device));
+            return IdOf(DevicePath(device));
+        }
+
+        /// <summary>The same, from the path that Windows knows a device by.</summary>
+        public static string IdOf(string path)
+        {
+            Match m = IdPattern.Match(path);
             return m.Success ? Tail4(m.Groups[1].Value) + ":" + m.Groups[2].Value.ToUpperInvariant() : "";
         }
 
@@ -156,8 +162,12 @@ namespace MouseMan
             if (device == IntPtr.Zero) return "Touchpad or software-made movement";
 
             string path = DevicePath(device);
-            if (path == "") return "Unknown mouse";
+            return path == "" ? "Unknown mouse" : NameOf(path);
+        }
 
+        /// <summary>What a device calls itself, from the path that Windows knows it by.</summary>
+        public static string NameOf(string path)
+        {
             string name = "";
             // Access 0 is enough to ask for its name; Windows keeps the mouse itself to itself.
             IntPtr h = CreateFileW(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
@@ -175,7 +185,7 @@ namespace MouseMan
 
             if (name == "")
             {
-                string id = DeviceId(device);
+                string id = IdOf(path);
                 name = id != "" ? "Mouse " + id : "Unknown mouse";
             }
             if (path.IndexOf("{00001812-", StringComparison.OrdinalIgnoreCase) >= 0

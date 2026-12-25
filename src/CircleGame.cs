@@ -199,23 +199,23 @@ namespace MouseMan
             _radius = Math.Min(ActualWidth, ActualHeight) * 0.3;
             double u = Pixel.Snap(this, Math.Max(2, _radius / 90)), spot = _radius * CircleGame.SpotRadius;
 
-            Make(dc => dc.DrawGeometry(Pixel.Surface, null, Ring(_radius, 2 * u, u))).Fade(1);
-            _ring = Make(dc => dc.DrawGeometry(Pixel.Tin, null, Ring(spot, u, u)));
+            Make(dc => dc.DrawGeometry(Pixel.Paint('n'), null, Ring(_radius, 2 * u, u))).Fade(1);
+            _ring = Make(dc => dc.DrawGeometry(Pixel.Paint('g'), null, Ring(spot, u, u)));
             _ring.Fade(1);
             _spots = Many(4, i => dc =>
             {
-                dc.DrawGeometry(Pixel.Page, null, Ring(spot, spot, u));
-                dc.DrawGeometry(Pixel.Ink, null, Ring(spot, 2 * u, u));
+                dc.DrawGeometry(Pixel.Paint('k'), null, Ring(spot, spot, u));
+                dc.DrawGeometry(Pixel.Paint('w'), null, Ring(spot, 2 * u, u));
                 Number(dc, i + 1, 2 * u);
             });
-            _hits = Many(Bursts, i => dc => dc.DrawGeometry(Pixel.Tin, null, Ring(spot, 2 * u, u)));
-            _misses = Many(Bursts, i => dc => Rows(dc, Pixel.Sprites["cross"], 2 * u, Pixel.Mid));
+            _hits = Many(Bursts, i => dc => dc.DrawGeometry(Pixel.Paint('g'), null, Ring(spot, 2 * u, u)));
+            _misses = Many(Bursts, i => dc => Rows(dc, Pixel.Sprites["cross"], 2 * u, Pixel.Paint('t')));
             _trail = Many(Trail, i => dc =>
             {
                 double side = Math.Ceiling(4.0 * (Trail - i) / Trail) * u;
-                dc.DrawRectangle(Pixel.Fizz, null, new Rect(-side / 2, -side / 2, side, side));
+                dc.DrawRectangle(Pixel.Paint('h'), null, new Rect(-side / 2, -side / 2, side, side));
             });
-            _pointer = Make(dc => dc.DrawGeometry(Pixel.Ink, null, Ring(5 * u, 5 * u, u)));
+            _pointer = Make(dc => dc.DrawGeometry(Pixel.Paint('w'), null, Ring(5 * u, 5 * u, u)));
             for (int i = 0; i < Trail; i++) { _tx[i] = _game.X; _ty[i] = _game.Y; }
         }
 
@@ -317,7 +317,7 @@ namespace MouseMan
 
         static void Number(DrawingContext dc, int number, double u)
         {
-            Rows(dc, Pixel.Glyphs[(char)('0' + number)], u, Pixel.Ink);
+            Rows(dc, Pixel.Glyphs[(char)('0' + number)], u, Pixel.Paint('w'));
         }
 
         /// <summary>A letter or picture from Pixels.txt, centred on the origin.</summary>
@@ -344,9 +344,9 @@ namespace MouseMan
         {
             Game = game;
             _duration = duration;
-            Background = Pixel.Page;
+            Background = Pixel.Paint('k');     // dark in either theme, like the test window behind it
             Children.Add(_field = new CircleField(game));
-            _combo.Foreground = Pixel.Tin;
+            _combo.Foreground = Pixel.Paint('g');
             _combo.Margin = new Thickness(0, 24, 0, 0);
             var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             middle.Children.Add(_time);
@@ -357,7 +357,7 @@ namespace MouseMan
             _points.Margin = new Thickness(0, 32, 32, 0);
             Children.Add(_points);
             Children.Add(_hint);
-            Children.Add(new TextBlock { Text = "Esc to stop", FontSize = 14, Foreground = Pixel.Mid, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 24) });
+            Children.Add(new TextBlock { Text = "Esc to stop", FontSize = 14, Foreground = Pixel.Paint('t'), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 24) });
         }
 
         static PixelText Big(double size) { return new PixelText { Size = size, HorizontalAlignment = HorizontalAlignment.Center }; }

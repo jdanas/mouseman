@@ -6,27 +6,72 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace MouseMan
 {
-    /// <summary>The colours everything is drawn in, and the drawings from Pixels.txt.</summary>
+    /// <summary>The tones everything is drawn in, and the drawings from Pixels.txt.</summary>
     public static class Pixel
     {
-        public static readonly Brush Page = Tone("#140B0C"), Surface = Tone("#24110F"), Rule = Tone("#6B4740"),
-            Mid = Tone("#C9AC96"), Ink = Tone("#FFF0D4");
-        /// <summary>Cherry is for the main button and the open page, Tin for what was measured, Unlit for the empty part of a dial.</summary>
-        public static readonly Brush Cherry = Tone("#C81E2A"), CherryLit = Tone("#DB2F39"), CherryShade = Tone("#7E0F1E"),
-            Tin = Tone("#F0AE2E"), Unlit = Tone("#4A3230");
-        /// <summary>For scores: bright cherry is steady, and a flat result has no colour left. Glow is for 8,000 Hz only.</summary>
-        public static readonly Brush Fizz = Tone("#F5594A"), Flat = Tone("#A3A3A3"), Glow = Tone("#3FDCF7");
+        static readonly List<Tint> Tints = new List<Tint>();
+
+        // Each tone in Cherry Classic, and in dark mode.
+        public static readonly Brush Page = Tone("#FFF0D4", "#0C0C0C"), Surface = Tone("#F8DFB8", "#1A1A1A"), Rule = Tone("#CF9F6C", "#4A4A4A"),
+            Mid = Tone("#7A4030", "#A3A3A3"), Ink = Tone("#3B0A12", "#F2F2F2");
+        /// <summary>What is measured: dials, bars, lines and pressed buttons.</summary>
+        public static readonly Brush Lit = Tone("#C81E2A", "#F2F2F2");
+        /// <summary>The top bar, its words, and the line that marks the open page.</summary>
+        public static readonly Brush Bar = Tone("#C81E2A", "#0C0C0C"), BarInk = Tone("#FFF0D4", "#F2F2F2"), BarMid = Tone("#FFE3C4", "#A3A3A3"),
+            BarRule = Tone("#7E0F1E", "#4A4A4A"), BarMark = Tone("#FFF0D4", "#EE4433");
+        /// <summary>The main button, which is cherry in both.</summary>
+        public static readonly Brush Accent = Tone("#C81E2A", "#C81E2A"), AccentHover = Tone("#DD2C35", "#DD2C35"),
+            AccentLedge = Tone("#7E0F1E", "#7E0F1E"), OnAccent = Tone("#FFF0D4", "#FFF0D4");
+
+        /// <summary>The colours that drawings bring themselves, by their letter in Pixels.txt.</summary>
+        static readonly Dictionary<char, Brush> Paints = new Dictionary<char, Brush>
+        {
+            { 'k', Tone("#140B0C", "#140B0C") }, { 'd', Tone("#7E0F1E", "#7E0F1E") }, { 'r', Tone("#C81E2A", "#C81E2A") }, { 'h', Tone("#EE4433", "#EE4433") },
+            { 'b', Tone("#A8661A", "#A8661A") }, { 'g', Tone("#F0AE2E", "#F0AE2E") }, { 't', Tone("#E3BD8A", "#E3BD8A") }, { 'w', Tone("#FFF0D4", "#FFF0D4") },
+            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
+        };
+        /// <summary>The same colours for drawings that turn grey in dark mode.</summary>
+        static readonly Dictionary<char, Brush> Fading = new Dictionary<char, Brush>
+        {
+            { 'k', Tone("#140B0C", "#0C0C0C") }, { 'd', Tone("#7E0F1E", "#5C5C5C") }, { 'r', Tone("#C81E2A", "#858585") }, { 'h', Tone("#EE4433", "#BDBDBD") },
+            { 'b', Tone("#A8661A", "#7A7A7A") }, { 'g', Tone("#F0AE2E", "#CFCFCF") }, { 't', Tone("#E3BD8A", "#A3A3A3") }, { 'w', Tone("#FFF0D4", "#F2F2F2") },
+            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
+        };
+
+        static bool _dark;
+        /// <summary>Dark mode. Everything on the screen follows at once, because the brushes stay and only their colours change.</summary>
+        public static bool Dark
+        {
+            get { return _dark; }
+            set
+            {
+                _dark = value;
+                foreach (Tint t in Tints) t.Color = value ? t.Night : t.Day;
+            }
+        }
+
+        public static Brush Paint(char letter, bool fades = false)
+        {
+            Brush b;
+            return (fades ? Fading : Paints).TryGetValue(letter, out b) ? b : null;
+        }
+
+        /// <summary>The colour behind a brush.</summary>
+        class Tint : DependencyObject
+        {
+            public static readonly DependencyProperty ColorProperty = DependencyProperty.Register("Color", typeof(Color), typeof(Tint));
+            public Color Color { get { return (Color)GetValue(ColorProperty); } set { SetValue(ColorProperty, value); } }
+            public Color Day, Night;
+        }
 
         public static readonly Dictionary<char, string[]> Glyphs = new Dictionary<char, string[]>();
         public static readonly Dictionary<string, string[]> Sprites = new Dictionary<string, string[]>();
-        /// <summary>Pictures in their own colours: every letter in them is one of the Paints.</summary>
-        public static readonly Dictionary<string, string[]> Art = new Dictionary<string, string[]>();
-        public static readonly Dictionary<char, Brush> Paints = new Dictionary<char, Brush>();
 
         static Pixel()
         {
@@ -37,39 +82,23 @@ namespace MouseMan
                 {
                     string[] p = line.Split(' ');
                     if (p.Length < 3) continue;
-                    if (p[0] == "paint") { Paints[p[1][0]] = Tone(p[2]); continue; }
                     var rows = new string[p.Length - 2];
                     Array.Copy(p, 2, rows, 0, rows.Length);
                     if (p[0] == "glyph") Glyphs[p[1][0]] = rows;
                     else if (p[0] == "sprite") Sprites[p[1]] = rows;
-                    else if (p[0] == "art") Art[p[1]] = rows;
                 }
             }
         }
 
-        /// <summary>The rows of a picture, painted or not.</summary>
-        public static string[] Drawing(string name)
+        /// <summary>A brush that is one colour in Cherry Classic and another in dark mode.</summary>
+        public static Brush Tone(string day, string night)
         {
-            string[] rows;
-            return Art.TryGetValue(name, out rows) ? rows : Sprites[name];
-        }
-
-        /// <summary>The colour of a score from 0 to 10, the same as the bottle cap of its verdict.</summary>
-        public static Brush ForScore(double score)
-        {
-            switch (Analyzer.VerdictFor(score))
-            {
-                case Verdict.Steady: return Fizz;
-                case Verdict.Good: return Tin;
-                case Verdict.Uneven: return Ink;
-                default: return Flat;
-            }
-        }
-
-        static Brush Tone(string hex)
-        {
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
+            var t = new Tint { Day = (Color)ColorConverter.ConvertFromString(day), Night = (Color)ColorConverter.ConvertFromString(night) };
+            t.Color = _dark ? t.Night : t.Day;
+            Tints.Add(t);
+            var b = new SolidColorBrush();
+            // Bound rather than set: styles freeze the brushes they use, and a bound one can't be frozen.
+            BindingOperations.SetBinding(b, SolidColorBrush.ColorProperty, new Binding("Color") { Source = t });
             return b;
         }
 
@@ -96,7 +125,6 @@ namespace MouseMan
                 ViewboxUnits = BrushMappingMode.Absolute
             };
             b.Viewport = b.Viewbox = new Rect(0, 0, (half ? 2 : 4) * unit, 2 * unit);
-            b.Freeze();
             return b;
         }
     }
@@ -111,12 +139,12 @@ namespace MouseMan
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(PixelText),
             new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(PixelText),
-            new FrameworkPropertyMetadata(Pixel.Ink, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
         public string Text { get { return (string)GetValue(TextProperty); } set { SetValue(TextProperty, value); } }
         /// <summary>How big one pixel of a letter is.</summary>
         public double Size { get { return (double)GetValue(SizeProperty); } set { SetValue(SizeProperty, value); } }
-        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty); } set { SetValue(ForegroundProperty, value); } }
+        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty) ?? Pixel.Ink; } set { SetValue(ForegroundProperty, value); } }
 
         List<string> _lines = new List<string>();
 
@@ -228,7 +256,7 @@ namespace MouseMan
     {
         static readonly int[] Notch = { 2, 1 }, Small = { 1 }, Circle = { 7, 5, 3, 2, 2, 1, 1 };
 
-        public static readonly DependencyProperty FillProperty = Register("Fill", typeof(Brush), Pixel.Page);
+        public static readonly DependencyProperty FillProperty = Register("Fill", typeof(Brush), null);
         public static readonly DependencyProperty StrokeProperty = Register("Stroke", typeof(Brush), null);
         public static readonly DependencyProperty CornerProperty = Register("Corner", typeof(string), "Notch");
         public static readonly DependencyProperty PaddingProperty = DependencyProperty.Register("Padding", typeof(Thickness), typeof(PixelBox),
@@ -239,7 +267,7 @@ namespace MouseMan
             return DependencyProperty.Register(name, type, typeof(PixelBox), new FrameworkPropertyMetadata(value, FrameworkPropertyMetadataOptions.AffectsRender));
         }
 
-        public Brush Fill { get { return (Brush)GetValue(FillProperty); } set { SetValue(FillProperty, value); } }
+        public Brush Fill { get { return (Brush)GetValue(FillProperty) ?? Pixel.Page; } set { SetValue(FillProperty, value); } }
         /// <summary>The line around it, or nothing.</summary>
         public Brush Stroke { get { return (Brush)GetValue(StrokeProperty); } set { SetValue(StrokeProperty, value); } }
         /// <summary>Notch, Small, or Circle (made for a 40 by 40 box).</summary>
@@ -280,23 +308,37 @@ namespace MouseMan
         }
     }
 
-    /// <summary>A picture from Pixels.txt. Mouse buttons in it can be blank, tested (dotted) or pressed (coloured).</summary>
+    /// <summary>A picture from Pixels.txt. Mouse buttons in it can be blank, tested (dotted) or pressed (solid).</summary>
     public class Sprite : FrameworkElement
     {
         public static readonly DependencyProperty PictureProperty = DependencyProperty.Register("Picture", typeof(string), typeof(Sprite),
-            new FrameworkPropertyMetadata("mouse", FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata("logo", FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(Sprite),
             new FrameworkPropertyMetadata(2.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(typeof(Sprite),
-            new FrameworkPropertyMetadata(Pixel.Ink, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
         public string Picture { get { return (string)GetValue(PictureProperty); } set { SetValue(PictureProperty, value); } }
         public double Size { get { return (double)GetValue(SizeProperty); } set { SetValue(SizeProperty, value); } }
-        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty); } set { SetValue(ForegroundProperty, value); } }
+        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty) ?? Pixel.Ink; } set { SetValue(ForegroundProperty, value); } }
+
+        /// <summary>Whether its own colours turn grey in dark mode. The program icon keeps them.</summary>
+        public bool Fades { get; set; }
 
         string _pressed = "", _tested = "";
 
         public Sprite() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
+
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            return AutomationProperties.GetName(this) == "" ? null : new Peer(this);
+        }
+
+        class Peer : FrameworkElementAutomationPeer
+        {
+            public Peer(Sprite owner) : base(owner) { }
+            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Image; }
+        }
 
         /// <summary>Which of the letters L R M F B to light.</summary>
         public void Light(string pressed, string tested)
@@ -309,25 +351,15 @@ namespace MouseMan
 
         protected override Size MeasureOverride(Size available)
         {
-            string[] rows = Pixel.Drawing(Picture);
+            string[] rows = Pixel.Sprites[Picture];
             double u = Pixel.Snap(this, Size);
             return new Size(rows[0].Length * u, rows.Length * u);
         }
 
         protected override void OnRender(DrawingContext dc)
         {
-            string[] rows = Pixel.Drawing(Picture);
+            string[] rows = Pixel.Sprites[Picture];
             double u = Pixel.Snap(this, Size);
-            if (Pixel.Art.ContainsKey(Picture))
-            {
-                for (int y = 0; y < rows.Length; y++)
-                    for (int x = 0, end; x < rows[y].Length; x = end)
-                    {
-                        for (end = x + 1; end < rows[y].Length && rows[y][end] == rows[y][x]; ) end++;
-                        if (rows[y][x] != '.') dc.DrawRectangle(Pixel.Paints[rows[y][x]], null, new Rect(x * u, y * u, (end - x) * u, u));
-                    }
-                return;
-            }
             for (int y = 0; y < rows.Length; y++)
                 for (int x = 0; x < rows[y].Length; x++)
                 {
@@ -336,24 +368,12 @@ namespace MouseMan
                     if (c == '.') continue;
                     if (c == '#') b = Foreground;
                     else if (c == '-') b = Pixel.Page;
-                    else if (_pressed.IndexOf(c) >= 0) b = c == 'M' ? Pixel.Tin : Pixel.Cherry;
+                    else if (_pressed.IndexOf(c) >= 0) b = Pixel.Lit;
                     else if (_tested.IndexOf(c) >= 0 && (x + y) % 2 == 0) b = Pixel.Mid;
                     else if (c == 'F' || c == 'B') b = Pixel.Rule;     // side buttons have no outline of their own
-                    else b = Pixel.Page;
+                    else b = Pixel.Paint(c, Fades) ?? Pixel.Page;
                     dc.DrawRectangle(b, null, new Rect(x * u, y * u, u, u));
                 }
-        }
-
-        /// <summary>A picture that was given a name, such as the one of the app, is read out. The others are decoration.</summary>
-        protected override AutomationPeer OnCreateAutomationPeer()
-        {
-            return AutomationProperties.GetName(this) == "" ? null : new Peer(this);
-        }
-
-        class Peer : FrameworkElementAutomationPeer
-        {
-            public Peer(Sprite owner) : base(owner) { }
-            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Image; }
         }
     }
 
@@ -367,9 +387,6 @@ namespace MouseMan
             get { return _value; }
             set { _value = Math.Max(0, Math.Min(1, value)); InvalidateVisual(); }
         }
-
-        Brush _fill = Pixel.Tin;
-        public Brush Fill { get { return _fill; } set { _fill = value; InvalidateVisual(); } }
 
         public PixelGauge() { RenderOptions.SetEdgeMode(this, EdgeMode.Aliased); }
 
@@ -396,7 +413,7 @@ namespace MouseMan
                     // A gap of one block between two steps, as wide at the rim as further in.
                     double edge = Math.Round(turn * Steps);
                     if (edge > 0 && edge < Steps && Math.Abs(turn - edge / Steps) * 1.5 * Math.PI * r < 0.8) continue;
-                    dc.DrawRectangle(step < lit ? _fill : Pixel.Unlit, null, new Rect(x * u, y * u, u, u));
+                    dc.DrawRectangle(step < lit ? Pixel.Lit : Pixel.Rule, null, new Rect(x * u, y * u, u, u));
                 }
         }
     }
@@ -411,9 +428,6 @@ namespace MouseMan
             set { value = Math.Max(0, Math.Min(1, value)); if (value != _value) { _value = value; InvalidateVisual(); } }
         }
 
-        Brush _fill = Pixel.Tin;
-        public Brush Fill { get { return _fill; } set { _fill = value; InvalidateVisual(); } }
-
         public PixelBar()
         {
             Height = 12;
@@ -426,7 +440,7 @@ namespace MouseMan
             dc.DrawGeometry(Pixel.Rule, null, PixelShape.Box(w, h, u, new[] { 1 }, 0));
             dc.DrawRectangle(Pixel.Page, null, new Rect(u, u, Math.Max(0, w - 2 * u), Math.Max(0, h - 2 * u)));
             double fill = Math.Round((w - 4 * u) * _value / u) * u;
-            if (_value > 0) dc.DrawRectangle(_fill, null, new Rect(2 * u, 2 * u, Math.Max(u, fill), h - 4 * u));
+            if (_value > 0) dc.DrawRectangle(Pixel.Lit, null, new Rect(2 * u, 2 * u, Math.Max(u, fill), h - 4 * u));
         }
     }
 }

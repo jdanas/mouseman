@@ -2,7 +2,7 @@
 
 A small Windows app that checks whether your mouse really polls at the rate it should, and whether its buttons and wheel can be trusted.
 
-<img src="docs/poster.png" width="480" alt="MouseMan poster: a grid of 1,000 squares with 13 missing, and the words Your mouse skipped 13.">
+<img src="docs/poster.png" width="480" alt="MouseMan poster: a smiling cherry soda bottle shaped like a computer mouse, ringed by cursors, and the words Is your mouse flat?">
 
 The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), which is free but closed source. MouseMan is written from scratch and shares no code, text or scoring with it.
 
@@ -32,16 +32,47 @@ The checkup has three steps, and a side column shows your live polling rate and 
 - **Polling**: move the mouse in quick circles for 10, 30 or 60 seconds, and catch the numbered circles on the screen as you go. You get the real rate, a reliability score out of 10, and whether late reports point to the mouse or to the PC. Click any point on a graph to see every single report around it: how long the wait was, and which ones never came. Further down: how the waits are spread, the rate during the slowest 1% of waits, the worst second, and whether the mouse keeps up when you move it fast.
 - **Buttons**: finds double-click faults (a press less than 25 ms after letting go). It also tells you when a button is set to send a key, such as Alt + Right, instead of a mouse click.
 - **Wheel**: finds steps that go against the direction you scroll.
+- **Actuation**: for mice with magnetic buttons, shows how deep you press, live. For any other mouse, shows when its buttons go on and off. See below.
 - **Review**: everything measured on one mouse, in one place. See below.
 - **History**: every polling test is saved in `Documents\MouseMan`, as a CSV with every report and a PNG picture of the charts. Both are named after the time of the test and the mouse. The list shows each score side by side, so you can compare mice. Click a test to open it again.
+
+The mouse in the side column follows yours: it leans when you move, lights the buttons you press, turns its wheel and fizzes harder at higher rates. In a result it shows the score, from full and fizzy to flat. It holds still while a test runs, and when animation effects are off in Windows.
+
+**Dark mode** is a switch at the top right. It turns the page, the mouse and the bottle caps black, grey and white, with a few cherry accents. Your choice is kept in `settings.txt` in `Documents\MouseMan`.
+
+![The polling step in dark mode, with example data](docs/dark.png)
 
 ![The circle game during a polling test](docs/circles.png)
 
 The circle game works with any mouse speed and in both directions, and a long run without a miss is your combo. It is only there to make circling less dull: it has no part in the score of the mouse. For the most careful measurement, at 4,000 Hz and up, or on a slow PC, choose **Plain** under **On screen** to get a dark screen with just a countdown.
 
-It needs no admin rights, never goes online, and changes no settings.
+It needs no admin rights, never goes online, and changes no Windows or mouse settings.
 
 ![The buttons step, with example data](docs/buttons.png)
+
+## Watching magnetic clicks
+
+![The actuation page, with example data](docs/actuation.png)
+
+Magnetic buttons (TMR or Hall effect) know how far they are pressed, not just whether. The **Actuation** page shows that for each button: the depth right now, a graph of the last three seconds with a dashed line where the button clicks, its settings, and the clicks that reached Windows.
+
+There is no standard for this. A mouse tells Windows only on or off, and the depth goes to its maker's own software in a form that differs per maker. So there are three ways, and MouseMan uses the best one it can:
+
+**Mice that MouseMan can ask itself.** Connect it by cable or with its own receiver.
+
+| Mouse | Depth in | Tried on a real one |
+|---|---|---|
+| Finalmouse Starlight X | mm | yes |
+| Keychron mice with HE in their name | mm and Keychron's levels | not yet |
+| Logitech PRO X2 Superstrike (inductive, not magnetic) | steps from 0 to 10 | not yet |
+
+**Mice it can listen to.** Open the mouse's own software at the page that shows the depth live, keep it in view, and press each button slowly 5 times in MouseMan. It listens to what the mouse tells that software and looks for the number that follows your presses. You get the depth as a percentage of your deepest press, and the point where the button clicks. This needs software with a live view. Without one, MouseMan can't tell a magnetic button from an ordinary one, and says so. It has been tested with made-up mice only.
+
+**Every mouse.** Without a depth, the page shows what Windows knows: when each button goes down and comes up. You get a graph of the last three seconds, how long each press is, the shortest press, the shortest gap between two presses, and your clicks per second. The times can be a few ms off. They say nothing about how deep you press or whether the buttons are magnetic.
+
+MouseMan never sends a mouse anything that changes a setting, and when it listens it sends nothing at all. Mice tell their depth only 10 to 20 times a second, so the peak of a quick click can be missed.
+
+To teach it another mouse, add a driver in `src/TravelDrivers.cs`.
 
 ## Reviewing a mouse
 
@@ -98,16 +129,20 @@ In a review:
 - `src/CircleGame.cs`: the circle game shown during a polling test
 - `src/Analyzer.cs`: works out the rate, faults and verdict
 - `src/SwitchTester.cs`: false clicks, wheel jumps, and buttons that send keys
+- `src/ClickTravel.cs`, `src/TravelDrivers.cs`: ask a magnetic mouse how far its buttons are pressed
+- `src/ClickTiming.cs`: times the clicks of any mouse
+- `src/DepthFinder.cs`: finds the depth in what an unknown mouse sends
 - `src/RawInput.cs`: talks to Windows, looks up mouse names
 - `src/Store.cs`: saved runs and checks
 - `src/Review.cs`: puts all tests of a mouse together
-- `src/App.cs`, `src/ReviewPage.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
+- `src/App.cs`, `src/ReviewPage.cs`, `src/ActuationPage.cs`, `src/Main.xaml`, `src/Chart.cs`: the window
 - `src/Pixel.cs`, `src/Pixels.txt`: the pixel lettering, pictures and panels. Edit `Pixels.txt` to change a letter or picture
+- `src/Mascot.cs`: the mouse in the bottle, and how it moves
 - `tests`: the tests. `MouseManTests.exe --render <folder>` draws every page to a PNG, `--render <folder> <run.csv>` draws a saved run, `--review <folder> <folder with runs>` draws the review of saved runs, `--icon src/app.ico` redraws the program icon, and `--poster docs/poster.png` redraws the poster
 
 ## Look
 
-The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in the colours of a cherry soda: every verdict has a bottle cap, and an unreliable mouse gets a flat grey one. The name is drawn from the typeface [Galada](https://fonts.google.com/specimen/Galada).
+The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in cherry red and cream, or in black, grey and white in dark mode.
 
 ## License
 

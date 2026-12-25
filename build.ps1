@@ -24,7 +24,7 @@ Copy-Item "$PSScriptRoot\src\app.config" "$out\MouseMan.exe.config"
 Write-Host "Built $out\MouseMan.exe"
 
 if ($Test) {
-    & "$net\csc.exe" $common /target:exe /main:MouseMan.Tests "/out:$out\MouseManTests.exe" "$PSScriptRoot\src\*.cs" "$PSScriptRoot\tests\*.cs"
+    & "$net\csc.exe" $common /target:exe /main:MouseMan.Tests "/res:$PSScriptRoot\tests\poster-art.png,poster-art.png" "/out:$out\MouseManTests.exe" "$PSScriptRoot\src\*.cs" "$PSScriptRoot\tests\*.cs"
     if ($LASTEXITCODE) { throw 'Building the tests failed.' }
     Copy-Item "$PSScriptRoot\src\app.config" "$out\MouseManTests.exe.config"
     & "$out\MouseManTests.exe"

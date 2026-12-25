@@ -125,7 +125,7 @@ namespace MouseMan
             var wc = new WNDCLASS();
             wc.lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_proc);
             wc.hInstance = GetModuleHandle(null);
-            wc.hbrBackground = CreateSolidBrush(0x0C0B14);     // Pixel.Page, blue first
+            wc.hbrBackground = CreateSolidBrush(0x0C0C0C);
             wc.lpszClassName = "MouseManCapture" + Guid.NewGuid().ToString("N");
             if (RegisterClassW(ref wc) == 0) throw new Win32Exception();
 
