@@ -140,13 +140,19 @@ namespace MouseMan
         static System.Collections.Generic.List<MouseReview> ExampleMice()
         {
             var tests = new System.Collections.Generic.List<TestRecord>();
+            var runs = new System.Collections.Generic.Dictionary<TestRecord, Recording>();
             var day = new DateTime(2026, 1, 2, 15, 0, 0);
             Action<string, int, double, double> add = (name, hz, jitter, loss) =>
             {
                 var rnd = new Random(tests.Count);
                 RunData run = new Tests.Fake { Hz = hz, JitterUs = jitter * 1e6 / hz, Drop = (i, us) => rnd.NextDouble() < loss * (us % 3e6 > 2e6 ? 3 : 0.2),
                     Speed = us => 1 + 0.6 * Math.Sin(us / 3e5) }.Make();
-                tests.Add(new TestRecord { When = day.AddMinutes(tests.Count), Device = name, ExpectedHz = hz, Result = Analyzer.Analyze(run) });
+                run.When = day.AddMinutes(tests.Count);
+                Circling(run);
+                var one = new Recording { Run = run, Result = Analyzer.Analyze(run) };
+                var test = new TestRecord { When = run.When, Device = name, ExpectedHz = hz, Result = one.Result };
+                runs[test] = one;
+                tests.Add(test);
             };
             foreach (double loss in new[] { 0.02, 0.05 }) add("Example office mouse", 125, 0.3, loss);
             foreach (double loss in new[] { 0.0002, 0.0005, 0.0003, 0.002, 0.0001 }) add("Example wireless mouse", 1000, 0.12, loss);
@@ -160,7 +166,20 @@ namespace MouseMan
             var w = new CheckRecord { Kind = "wheel", Device = "Example wireless mouse", When = day };
             w.Lines.Add(new CheckLine { Part = "Wheel", Count = 240 });
             checks.Add(w);
-            return Reviewer.Build(tests, checks);
+            var mice = Reviewer.Build(tests, checks);
+            foreach (MouseReview m in mice) m.Recording = runs[m.Best.Typical];
+            return mice;
+        }
+
+        /// <summary>Bends the straight line of a made-up run into the uneven circles of a hand.</summary>
+        static void Circling(RunData run)
+        {
+            for (int i = 0; i < run.T.Length; i++)
+            {
+                double s = run.T[i] / 1e6, turn = 2 * Math.PI * 1.7 * s, far = run.Dx[i];
+                run.Dx[i] = (int)Math.Round(far * Math.Cos(turn) + 0.8 * Math.Sin(2.3 * s));
+                run.Dy[i] = (int)Math.Round(far * Math.Sin(turn) * 0.9 + 0.6 * Math.Cos(1.7 * s));
+            }
         }
 
         /// <summary>Draws the review of all tests in a folder, and prints it as text.</summary>
@@ -229,7 +248,7 @@ namespace MouseMan
 
         static void Shot(MainScreen m, string dir, string name, int W = 1064)
         {
-            int H = name[0] == '2' || name[0] == '3' ? 3300 : name[0] == '7' ? 1700 : 840;
+            int H = name[0] == '2' || name[0] == '3' ? 3300 : name[0] == '7' ? 2700 : 840;
             var root = (FrameworkElement)m.Window.Content;
             m.Window.Content = null;
             var host = new System.Windows.Controls.Border { Background = m.Window.Background, Child = root };

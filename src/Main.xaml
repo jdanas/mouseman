@@ -648,29 +648,57 @@
                     </Grid>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
                       <StackPanel x:Name="ReviewParts"/>
-                      <TextBlock Text="Overall is the lowest of the parts that were tested." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                      <TextBlock Text="Overall is the lowest part." Style="{StaticResource Note}" Margin="0,8,0,0"/>
                     </StackPanel>
                   </Grid>
                 </p:PixelBox>
 
-                <StackPanel x:Name="ReviewFindingsBox" Margin="0,20,0,0">
-                  <TextBlock Text="In short" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,6"/>
-                  <StackPanel x:Name="ReviewFindings"/>
-                </StackPanel>
-
                 <StackPanel x:Name="ReviewPolling">
                   <p:PixelBox Style="{StaticResource Inset}" Margin="0,14,0,0">
                     <StackPanel>
-                      <TextBlock Text="Polling, rate by rate" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                      <TextBlock Text="Polling by rate" FontWeight="SemiBold" Margin="0,0,0,4"/>
                       <StackPanel x:Name="ReviewRates"/>
-                      <TextBlock Text="Each block is a test, the tall mark is the middle one. The small marks at 4, 7 and 9 are where a result turns from unreliable to uneven, good and steady. 1% low is the rate during the slowest 1% of waits." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                      <TextBlock Text="Each block is a test. The tall mark is the median. 1% low is the rate during the slowest 1% of waits." Style="{StaticResource Note}" Margin="0,8,0,0"/>
                     </StackPanel>
                   </p:PixelBox>
+                  <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                    <StackPanel>
+                      <TextBlock Text="Waits between reports" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                      <StackPanel x:Name="ReviewWaitTable"/>
+                      <TextBlock Text="Drift is how far a wait usually is from the expected one. Worst second is the lowest share on time in any second. Late and missing are totals over all tests." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                  </p:PixelBox>
+                  <StackPanel x:Name="ReviewGraphs">
+                    <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                      <StackPanel>
+                        <TextBlock Text="Every report" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ReviewWaitsNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                        <Border x:Name="ReviewWaits" Height="220"/>
+                      </StackPanel>
+                    </p:PixelBox>
+                    <Grid Margin="0,12,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <p:PixelBox Style="{StaticResource Inset}">
+                        <StackPanel>
+                          <TextBlock Text="Polling rate over time" FontWeight="SemiBold"/>
+                          <TextBlock x:Name="ReviewRateNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                          <Border x:Name="ReviewRate" Height="200"/>
+                        </StackPanel>
+                      </p:PixelBox>
+                      <p:PixelBox Grid.Column="2" Style="{StaticResource Inset}">
+                        <StackPanel>
+                          <TextBlock Text="Path" FontWeight="SemiBold"/>
+                          <TextBlock x:Name="ReviewPathNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                          <Border x:Name="ReviewPath" Height="200"/>
+                        </StackPanel>
+                      </p:PixelBox>
+                    </Grid>
+                  </StackPanel>
                   <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <p:PixelBox Style="{StaticResource Inset}">
                       <StackPanel>
-                        <TextBlock Text="How the waits are spread" FontWeight="SemiBold"/>
+                        <TextBlock Text="Share of each wait" FontWeight="SemiBold"/>
                         <TextBlock x:Name="ReviewSpreadNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
                         <Border x:Name="ReviewSpread" Height="150"/>
                       </StackPanel>
@@ -680,7 +708,6 @@
                         <TextBlock Text="Slow and fast movement" FontWeight="SemiBold"/>
                         <TextBlock x:Name="ReviewSpeedsNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
                         <StackPanel x:Name="ReviewSpeeds"/>
-                        <TextBlock x:Name="ReviewSecond" Style="{StaticResource Note}" Margin="0,8,0,0"/>
                       </StackPanel>
                     </p:PixelBox>
                   </Grid>
@@ -690,16 +717,40 @@
                   <StackPanel>
                     <TextBlock Text="Buttons and wheel" FontWeight="SemiBold" Margin="0,0,0,4"/>
                     <StackPanel x:Name="ReviewFaults"/>
-                    <TextBlock Text="With 95% certainty, the real fault rate is below this. More clicks bring the limit down." Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                    <TextBlock Text="Real fault rate is a 95% limit." Style="{StaticResource Note}" Margin="0,8,0,0"/>
                   </StackPanel>
                 </p:PixelBox>
-                <TextBlock Text="Measured with MouseMan: how regularly reports reach Windows, not the delay from a click to the screen." Style="{StaticResource Note}" Margin="0,16,0,0"/>
+
+                <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                  <StackPanel>
+                    <p:PixelText Text="Final review" Size="3" HorizontalAlignment="Left" Margin="0,4,0,16"/>
+                    <DockPanel>
+                      <p:PixelText x:Name="FinalScore" Size="6" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="FinalVerdict" FontWeight="SemiBold" FontSize="17" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="FinalCertainty" Style="{StaticResource Note}"/>
+                      </StackPanel>
+                    </DockPanel>
+                    <Grid Margin="0,20,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="Good" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <StackPanel x:Name="ReviewGood"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="Weak" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <StackPanel x:Name="ReviewWeak"/>
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
+                </p:PixelBox>
+                <TextBlock Text="Measured with MouseMan: when reports reach Windows, not click delay." Style="{StaticResource Note}" Margin="0,16,0,0"/>
               </StackPanel>
             </p:PixelBox>
 
             <p:PixelBox x:Name="ReviewToDoBox" Style="{StaticResource Panel}" Padding="24,20" Margin="0,16,0,0">
               <StackPanel>
-                <TextBlock Text="To be more certain" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,6"/>
+                <TextBlock Text="Still to test" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,6"/>
                 <StackPanel x:Name="ReviewToDo"/>
               </StackPanel>
             </p:PixelBox>

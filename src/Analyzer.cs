@@ -523,9 +523,9 @@ namespace MouseMan
             double delivered = r.DeliveredPct, onTime = r.OnTimePct;
 
             // These limits are MouseMan's own choice, not an industry standard. See README.
-            r.Parts.Add(new Part { Name = "Delivery", Figure = Pct(delivered), Grade = Grade(delivered, 100, 99.9, 99, 95, 80),
+            r.Parts.Add(new Part { Name = "Delivery", Figure = Pct(delivered), Grade = DeliveryGrade(delivered),
                 Note = r.Lost == 0 ? "No report went missing." : Num(r.Lost) + (r.Lost == 1 ? " report" : " reports") + " never came." });
-            r.Parts.Add(new Part { Name = "Timing", Figure = Pct(onTime), Grade = Grade(onTime, 100, 99, 95, 85, 50),
+            r.Parts.Add(new Part { Name = "Timing", Figure = Pct(onTime), Grade = TimingGrade(onTime),
                 Note = "Within half a beat of when it was due." });
             r.Parts.Add(new Part { Name = "Rhythm", Figure = Pct(100 - r.DriftPct), Grade = Grade(r.DriftPct, 0, 10, 25, 40, 50),
                 Note = "How closely the gaps between reports match each other." });
@@ -576,6 +576,9 @@ namespace MouseMan
         {
             return score >= 9 ? Verdict.Steady : score >= 7 ? Verdict.Good : score >= 4 ? Verdict.Uneven : Verdict.Unreliable;
         }
+
+        public static double DeliveryGrade(double pct) { return Grade(pct, 100, 99.9, 99, 95, 80); }
+        public static double TimingGrade(double pct) { return Grade(pct, 100, 99, 95, 85, 50); }
 
         /// <summary>Turns a figure into 0 to 10, given the figures that earn a 10, 9, 7, 4 and 0.</summary>
         public static double Grade(double v, params double[] at)

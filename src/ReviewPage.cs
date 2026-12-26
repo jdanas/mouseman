@@ -16,6 +16,9 @@ namespace MouseMan
     public partial class MainScreen
     {
         readonly SpreadChart _reviewSpread = new SpreadChart();
+        readonly WaitCloud _reviewWaits = new WaitCloud();
+        readonly Chart _reviewRate = new Chart { Cursor = null };
+        readonly PathChart _reviewPath = new PathChart();
         ReviewLoader _loader;
         List<MouseReview> _mice = new List<MouseReview>();
         MouseReview _shown;
@@ -25,6 +28,9 @@ namespace MouseMan
         {
             _loader = new ReviewLoader(_store);
             Get<Border>("ReviewSpread").Child = _reviewSpread;
+            Get<Border>("ReviewWaits").Child = _reviewWaits;
+            Get<Border>("ReviewRate").Child = _reviewRate;
+            Get<Border>("ReviewPath").Child = _reviewPath;
             Get<Button>("CopyReview").Click += delegate { CopyReview(); };
             Get<Button>("SaveReview").Click += delegate { SaveReview(); };
         }
@@ -84,8 +90,8 @@ namespace MouseMan
             ReviewSays("");
             Get<TextBlock>("ReviewName").Text = m.Name;
             int clicks = m.Buttons.Sum(p => p.Count), steps = m.Wheel == null ? 0 : m.Wheel.Count;
-            Get<TextBlock>("ReviewBasis").Text = "From " + Analyzer.Num(m.Tests) + (m.Tests == 1 ? " polling test" : " polling tests")
-                + " with " + m.MovingSec.ToString("0", CultureInfo.InvariantCulture) + " s of movement, " + Analyzer.Num(clicks) + " clicks and "
+            Get<TextBlock>("ReviewBasis").Text = Analyzer.Num(m.Tests) + (m.Tests == 1 ? " polling test, " : " polling tests, ")
+                + m.MovingSec.ToString("0", CultureInfo.InvariantCulture) + " s of movement, " + Analyzer.Num(clicks) + " clicks, "
                 + Analyzer.Num(steps) + " wheel steps. Latest on " + m.Latest.ToString("d MMM yyyy") + ".";
 
             Verdict verdict = Analyzer.VerdictFor(m.Score);
@@ -103,24 +109,30 @@ namespace MouseMan
             parts.Children.Clear();
             foreach (Part p in m.Parts) PartRow(parts, p, p == m.Weakest && m.Parts.Count > 1 && m.Score < 10);
             foreach (string name in new[] { "Polling", "Buttons", "Wheel" })
-                if (!m.Parts.Exists(p => p.Name == name)) PartRow(parts, new Part { Name = name, Note = "Not tested yet, so it doesn't count.", Figure = "" }, false);
+                if (!m.Parts.Exists(p => p.Name == name)) PartRow(parts, new Part { Name = name, Note = "Not tested.", Figure = "" }, false);
 
-            Lines("ReviewFindings", m.Findings);
+            Get<PixelText>("FinalScore").Text = Analyzer.Ten(m.Score);
+            Get<TextBlock>("FinalVerdict").Text = Reviewer.VerdictLine(m);
+            Get<TextBlock>("FinalCertainty").Text = Reviewer.CertaintyLine(m);
+            foreach (bool good in new[] { true, false })
+            {
+                List<string> some = m.Findings.FindAll(f => f.Good == good).ConvertAll(f => f.Text);
+                Lines(good ? "ReviewGood" : "ReviewWeak", some.Count > 0 ? some : new List<string> { good ? "Nothing yet." : "Nothing found." });
+            }
             Lines("ReviewToDo", m.ToDo);
             Get<FrameworkElement>("ReviewToDoBox").Visibility = m.ToDo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<FrameworkElement>("ReviewFindingsBox").Visibility = m.Findings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             Get<FrameworkElement>("ReviewPolling").Visibility = m.Best == null ? Visibility.Collapsed : Visibility.Visible;
             if (m.Best != null)
             {
                 var rates = Get<Panel>("ReviewRates");
                 rates.Children.Clear();
-                double[] wide = { 86, 50, 0, 56, 92, 76, 76, 92, 76, 100 };
-                Cells(rates, wide, true, "Rate", "Tests", "Each test, from 0 to 10", "Score", "Range", "Arrived", "On time", "1% low", "Freezes", "Longest wait");
+                double[] wide = { 86, 50, 0, 56, 96, 80, 80, 92, 76 };
+                Cells(rates, wide, true, "Rate", "Tests", "Each test, from 0 to 10", "Score", "Range", "Arrived", "On time", "1% low", "Freezes");
                 foreach (RateReview r in m.Rates)
                 {
                     Grid row = Cells(rates, wide, false, Reviewer.Hz(r.RateHz), r.Tests.Count.ToString(), "", Analyzer.Ten(r.Score), Reviewer.Range(r), Analyzer.Pct(r.DeliveredPct),
-                        Analyzer.Pct(r.OnTimePct), Reviewer.Hz(r.LowHz), r.Freezes.ToString(), Reviewer.Wait(r));
+                        Analyzer.Pct(r.OnTimePct), Reviewer.Hz(r.LowHz), Analyzer.Num(r.Freezes));
                     var strip = new ScoreStrip(r.Tests.Select(t => t.Result.Score).ToArray(), r.Score)
                     {
                         Margin = new Thickness(0, 0, 16, 0),
@@ -129,13 +141,19 @@ namespace MouseMan
                     Grid.SetColumn(strip, 2);
                     row.Children.Add(strip);
                 }
+                var waits = Get<Panel>("ReviewWaitTable");
+                waits.Children.Clear();
+                double[] even = { 86, 0, 0, 0, 0, 0, 0, 0, 0 };
+                Cells(waits, even, true, Reviewer.WaitColumns);
+                foreach (RateReview r in m.Rates) Cells(waits, even, false, Reviewer.WaitCells(r));
+
                 string at = "At " + Reviewer.Hz(m.Best.RateHz) + ". ";
-                Get<TextBlock>("ReviewSpreadNote").Text = at + "One narrow peak at " + Ms(1000.0 / m.Best.RateHz) + " is a regular mouse.";
+                Get<FrameworkElement>("ReviewGraphs").Visibility = m.Recording == null ? Visibility.Collapsed : Visibility.Visible;
+                if (m.Recording != null) ShowRecording(m.Recording, at);
+                Get<TextBlock>("ReviewSpreadNote").Text = at + "Expected wait " + Ms(1000.0 / m.Best.RateHz) + ".";
                 _reviewSpread.Show(m.Best.SpreadPct, 1000.0 / m.Best.RateHz);
-                Get<TextBlock>("ReviewSpeedsNote").Text = at + "The share of reports on time.";
+                Get<TextBlock>("ReviewSpeedsNote").Text = at + "Reports on time.";
                 SpeedRows(Get<Panel>("ReviewSpeeds"), m.Best.Speeds);
-                Get<TextBlock>("ReviewSecond").Text = double.IsNaN(m.Best.WorstSecondPct) ? ""
-                    : "In the worst second of all these tests, " + Analyzer.Pct(m.Best.WorstSecondPct) + " of reports were on time.";
             }
 
             var faults = Get<Panel>("ReviewFaults");
@@ -146,6 +164,20 @@ namespace MouseMan
             Cells(faults, cols, true, "Part", "Tried", "Faults", "Usual click", "Real fault rate");
             foreach (PartReview p in checks)
                 Cells(faults, cols, false, p.Part, Analyzer.Num(p.Count), Analyzer.Num(p.Faults), double.IsNaN(p.HoldMs) ? "–" : p.HoldMs.ToString("0", CultureInfo.InvariantCulture) + " ms held", Reviewer.AtMost(p));
+        }
+
+        /// <summary>The graphs of one test: every wait, the rate, and a second of the path around the longest wait.</summary>
+        void ShowRecording(Recording one, string at)
+        {
+            RunResult r = one.Result;
+            double cap = _reviewWaits.Show(one.Run, r);
+            Get<TextBlock>("ReviewWaitsNote").Text = at + "Test of " + one.Run.When.ToString("d MMM yyyy, HH:mm") + ", score " + Analyzer.Ten(r.Score)
+                + ". Large blocks are late reports." + (r.LongestGapMs > cap ? " Waits over " + Ms(cap) + " are drawn at " + Ms(cap) + "." : "");
+            _reviewRate.Show(r.BucketRate, r.BucketSec, r.RateHz, "Expected " + Reviewer.Hz(r.RateHz), v => Analyzer.Num(v));
+            Get<TextBlock>("ReviewRateNote").Text = "Same test. Reports per second.";
+            Moment second = Analyzer.Look(one.Run, r, Analyzer.Around(one.Run, r, 0, one.Run.DurationSec, 100).FocusSec - 0.5, 1);
+            _reviewPath.Show(one.Run, r, second.FromSec, second.ToSec);
+            Get<TextBlock>("ReviewPathNote").Text = "Same test, " + Sec(second.FromSec, 1) + " to " + Sec(second.ToSec, 1) + ", around the longest wait.";
         }
 
         void Lines(string panel, List<string> lines)
@@ -205,7 +237,7 @@ namespace MouseMan
             try
             {
                 Clipboard.SetText(Reviewer.AsText(_shown));
-                ReviewSays("Copied. Paste it into your review.");
+                ReviewSays("Copied.");
             }
             catch (ExternalException) { ReviewSays("Another program is using the clipboard. Try again."); }
         }

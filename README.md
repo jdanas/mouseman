@@ -82,8 +82,11 @@ One test can be lucky or unlucky, so the **Review** page puts all saved tests of
 
 - **Overall score**: the lowest of polling, buttons and wheel. A part you haven't tested doesn't count.
 - **Certainty**: how many tests the score rests on and how far apart they are. Three tests is fair, five is solid.
-- **Rate by rate**: how the mouse does at each polling rate you tested, and which one suits it best.
-- **In short**: the main findings in plain sentences, ready to quote.
+- **Polling by rate** and **Waits between reports**: the figures for each polling rate you tested.
+- **Every report**: a graph of the wait before each report, over a whole test. It shows the test closest to the middle score at the best rate.
+- **Polling rate over time** and **Path**: the same test as reports per second, and one second of the movement around its longest wait.
+- **Share of each wait** and **Slow and fast movement**: all tests at the best rate together.
+- **Final review**: the score, the best rate, and the good and weak points.
 - **Your mice**: a table to compare them, once you have tested more than one.
 
 **Save as picture** and **Copy as text** (Markdown) put the review into an article or a forum post.
@@ -115,6 +118,8 @@ In a review:
 - **Polling** is the middle (median) score of the tests at the best rate. That is the fastest rate within half a point of the top score. Rates with at least three tests go first.
 - **Buttons and wheel** are scored by their share of faults: 9 at 0.2%, 7 at 1%, 4 at 3% and 0 from 10%.
 - **Real fault rate** is the exact one-sided 95% limit. No false clicks in 30 still allows for almost 10%, so more clicks say more.
+- **Good and weak points** use the limit for a steady result: 99.9% arrived, 99% on time, no freezes and no faults. A 1% low counts as good from 80% of the full rate, and tests may differ by 2 points.
+- **Waits** in the table are the middle value of the tests. Late, missing and the longest wait count all of them.
 - **1% low** is the rate during the slowest 1% of waits, like the 1% low of a game's frame rate.
 
 ## Limits
