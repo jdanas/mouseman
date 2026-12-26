@@ -21,7 +21,7 @@ The app isn't signed, so Windows may say it protected your PC. If you trust it, 
 
 It builds with the C# compiler that is part of Windows 10 and 11, so there is nothing to install. If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File build.ps1`.
 
-`.\build.ps1 -Test` also runs the tests, which feed made-up mice with known faults through the analysis.
+`.\build.ps1 -Test` also runs the tests, which feed made-up mice with known faults through the analysis. [docs/testing.md](docs/testing.md) says what is tested, what isn't, and what to check by hand.
 
 ## What it does
 

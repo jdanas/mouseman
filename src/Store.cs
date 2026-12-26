@@ -157,6 +157,7 @@ namespace MouseMan
                 }
                 catch (IOException) { }
                 catch (FormatException) { }
+                catch (OverflowException) { }
                 catch (KeyNotFoundException) { }
             }
             return list.OrderByDescending(x => x.When).ToList();
