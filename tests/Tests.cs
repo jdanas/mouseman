@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 namespace MouseMan
 {
     /// <summary>Feeds made-up mice with known faults through the analysis and checks what it says.</summary>
-    static class Tests
+    static partial class Tests
     {
         static int _failed, _passed;
 
@@ -31,6 +31,10 @@ namespace MouseMan
             Travel();
             Looks();
             Circles();
+            Damaged();
+            Countries();
+            Limits();
+            ReviewPages();
             Console.WriteLine();
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;

@@ -941,7 +941,7 @@ namespace MouseMan
             }
             catch (Exception e)
             {
-                if (!(e is IOException || e is FormatException || e is KeyNotFoundException)) throw;
+                if (!(e is IOException || e is FormatException || e is OverflowException || e is KeyNotFoundException)) throw;
                 Say("That run could not be opened: " + e.Message);
             }
             Get<RadioButton>("TabCheckup").IsChecked = true;

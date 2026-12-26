@@ -121,7 +121,7 @@ namespace MouseMan
             int n = t.Length;
             r.Waits = new Wait[n];
             r.LostBefore = new int[n];
-            if (n < MinReports)
+            if (n < MinReports || t[n - 1] == t[0])     // a damaged file can have the same time everywhere
             {
                 NotEnough(r);
                 return r;
