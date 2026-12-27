@@ -25,11 +25,11 @@ namespace MouseMan
         static readonly int[] Fly = { 2, 3, 4, 5, 6, 7 };
         static readonly string[] Z = { "###", ".#.", "###" };
 
-        // In dark mode it is green, like the rest of the page.
-        static readonly Brush Light = Pixel.Tone("#5C9BE6", "#4FB06F"), Blue = Pixel.Tone("#2160B0", "#287041"), Deep = Pixel.Tone("#123A70", "#1A4A2B"),
-            Slot = Pixel.Tone("#0B1B30", "#08130C"), Cream = Pixel.Tone("#FFF4CF", "#D2FFDC"), Glow = Pixel.Tone("#B9D8FA", "#7CC896"),
-            Yellow = Pixel.Tone("#FFC72C", "#7FE09A"), Brass = Pixel.Tone("#B5790A", "#3F8F5A"),
-            Drained = Pixel.Tone("#C9CBC0", "#11271A"), Shade = Pixel.Tone("#A3A89F", "#1C3A28"), OnDrained = Pixel.Tone("#0E2238", "#A6F2B8");
+        // In dark mode it is black, grey and white, like the rest of the page.
+        static readonly Brush Light = Pixel.Tone("#5C9BE6", "#8C8C8C"), Blue = Pixel.Tone("#2160B0", "#5C5C5C"), Deep = Pixel.Tone("#123A70", "#363636"),
+            Slot = Pixel.Tone("#0B1B30", "#0C0C0C"), Cream = Pixel.Tone("#FFF4CF", "#F2F2F2"), Glow = Pixel.Tone("#B9D8FA", "#A3A3A3"),
+            Yellow = Pixel.Tone("#FFC72C", "#CFCFCF"), Brass = Pixel.Tone("#B5790A", "#7A7A7A"),
+            Drained = Pixel.Tone("#C9CBC0", "#1A1A1A"), Shade = Pixel.Tone("#A3A89F", "#363636"), OnDrained = Pixel.Tone("#3B0A12", "#F2F2F2");
 
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(Mascot),
             new FrameworkPropertyMetadata(3.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));

@@ -2,7 +2,7 @@
 
 A small Windows app that checks whether your mouse really polls at the rate it should, and whether its buttons and wheel can be trusted.
 
-<img src="docs/poster.png" width="480" alt="MouseMan poster: a smiling computer mouse in blue and yellow, in front of a round vault door, and the words Will your mouse survive?">
+<img src="docs/poster.png" width="480" alt="MouseMan poster: a smiling computer mouse in blue and yellow, in front of a round vault door on a red sunburst, and the words Will your mouse survive?">
 
 The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), which is free but closed source. MouseMan is written from scratch and shares no code, text or scoring with it.
 
@@ -38,7 +38,7 @@ The checkup has three steps, and a side column shows your live polling rate and 
 
 The mouse in the side column follows yours: it leans when you move, lights the buttons you press, turns its wheel and sparks more at higher rates. In a result it shows the score, from charged to drained. It holds still while a test runs, and when animation effects are off in Windows.
 
-**Dark mode** is a switch at the top right. It turns the page, the mouse and the vault doors green on black, like an old terminal. Your choice is kept in `settings.txt` in `Documents\MouseMan`.
+**Dark mode** is a switch at the top right. It turns the page, the mouse and the vault doors black, grey and white, with a few cherry accents. Your choice is kept in `settings.txt` in `Documents\MouseMan`.
 
 ![The polling step in dark mode, with example data](docs/dark.png)
 
@@ -147,7 +147,7 @@ In a review:
 
 ## Look
 
-The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The colours are inspired by Fallout: vault blue and yellow on old paper, or terminal green in dark mode. The lettering and pictures are our own. MouseMan has no connection to the makers of Fallout.
+The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in cherry red and cream, or in black, grey and white in dark mode. The mouse and the vault doors are inspired by Fallout. MouseMan has no connection to the makers of Fallout.
 
 ## License
 

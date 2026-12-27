@@ -77,7 +77,7 @@ namespace MouseMan
         public void SaveDark(bool dark)
         {
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(SettingsPath, "theme=" + (dark ? "dark" : "light") + Environment.NewLine);
+            File.WriteAllText(SettingsPath, "theme=" + (dark ? "dark" : "cherry") + Environment.NewLine);
         }
 
         public string Save(RunData run, RunResult r)

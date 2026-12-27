@@ -57,12 +57,12 @@ namespace MouseMan
             try
             {
                 var store = new Store(dir);
-                Check("a new user gets the light theme", !store.Dark && !Pixel.Dark, store.Dark.ToString());
+                Check("a new user gets Cherry Classic", !store.Dark && !Pixel.Dark, store.Dark.ToString());
                 var m = new MainScreen(store);
                 Color day = Colour(m.Window.Background);
                 var ink = Colour(m.Window.Foreground);
                 Pixel.Dark = true;
-                Check("dark mode recolours a page that is already open", day == Color.FromRgb(0xF6, 0xEF, 0xD8) && Colour(m.Window.Background) == Color.FromRgb(0x08, 0x13, 0x0C)
+                Check("dark mode recolours a page that is already open", day == Color.FromRgb(0xFF, 0xF0, 0xD4) && Colour(m.Window.Background) == Color.FromRgb(0x0C, 0x0C, 0x0C)
                     && Colour(m.Window.Foreground) != ink, day + " " + Colour(m.Window.Background));
                 Pixel.Dark = false;
                 Check("and back", Colour(m.Window.Background) == day, Colour(m.Window.Background).ToString());
@@ -93,19 +93,19 @@ namespace MouseMan
             Check("left alone it falls asleep", mouse.Asleep, "awake");
             mouse.Press("L");
             Check("a click wakes it", !mouse.Asleep, "asleep");
-            Check("it is blue and yellow in the light theme", NotGreen(mouse) > 0, "green");
+            Check("it is blue and yellow in Cherry Classic", Coloured(mouse) > 0, "grey");
             Pixel.Dark = true;
-            Check("and only green in dark mode", NotGreen(mouse) == 0, NotGreen(mouse) + " other pixels");
+            Check("and black, grey and white in dark mode", Coloured(mouse) == 0, Coloured(mouse) + " coloured pixels");
             int doors = 0;
-            foreach (string door in new[] { "steady", "good", "uneven", "unreliable" }) doors += NotGreen(new Sprite { Picture = "door-" + door, Fades = true });
-            Check("so are the vault doors", doors == 0, doors + " other pixels");
+            foreach (string door in new[] { "steady", "good", "uneven", "unreliable" }) doors += Coloured(new Sprite { Picture = "door-" + door, Fades = true });
+            Check("so are the vault doors", doors == 0, doors + " coloured pixels");
             foreach (int size in new[] { 16, 24, 32 })
-                Check("the program icon of " + size + " keeps its colours", NotGreen(new Sprite { Picture = "icon-" + size }) > 0, "green");
+                Check("the program icon of " + size + " keeps its colours", Coloured(new Sprite { Picture = "icon-" + size }) > 0, "grey");
             Pixel.Dark = false;
         }
 
-        /// <summary>How many pixels of a drawing are not a shade of green.</summary>
-        static int NotGreen(FrameworkElement what)
+        /// <summary>How many pixels of a drawing are not a shade of grey.</summary>
+        static int Coloured(FrameworkElement what)
         {
             what.Measure(new Size(500, 500));
             what.Arrange(new Rect(what.DesiredSize));
@@ -115,7 +115,7 @@ namespace MouseMan
             var px = new byte[bmp.PixelWidth * bmp.PixelHeight * 4];
             bmp.CopyPixels(px, bmp.PixelWidth * 4, 0);
             int n = 0;
-            for (int i = 0; i < px.Length; i += 4) if (px[i + 3] > 0 && (px[i + 1] <= px[i] || px[i + 1] <= px[i + 2])) n++;
+            for (int i = 0; i < px.Length; i += 4) if (px[i] != px[i + 1] || px[i] != px[i + 2]) n++;
             return n;
         }
 

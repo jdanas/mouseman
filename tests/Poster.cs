@@ -18,7 +18,7 @@ namespace MouseMan
 
         public static int Draw(string path)
         {
-            Pixel.Dark = false;         // the poster is in the light theme
+            Pixel.Dark = false;         // the poster is Cherry Classic
             var art = new BitmapImage();
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("poster-art.png"))
             {
