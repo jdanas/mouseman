@@ -162,6 +162,13 @@ namespace MouseMan
             Check("the best rate itself has only good points", two.Findings.Count(f => !f.Good) == 1, string.Join(" ", two.Findings.Where(f => !f.Good).Select(f => f.Text).ToArray()));
         }
 
+        static void Lay(FrameworkElement what, double width)
+        {
+            what.Measure(new Size(width, 900));
+            what.Arrange(new Rect(0, 0, width, 900));
+            what.UpdateLayout();
+        }
+
         /// <summary>Draws an element off screen and counts its pixels in exactly this colour.</summary>
         static int Inked(FrameworkElement what, double width, double height, Brush colour)
         {
@@ -249,6 +256,30 @@ namespace MouseMan
                 Check("a mouse without a polling test hides the polling graphs", !shown("ReviewPolling") && shown("ReviewChecks") && lines("ReviewToDo").Contains("Run 3 polling tests at the same rate."), "");
                 s.ShowReview(freezer);
                 Check("and they come back for the next mouse", shown("ReviewPolling") && shown("ReviewGraphs"), "");
+
+                var root = (FrameworkElement)s.Window.Content;
+                s.ShowPage("PageReview");
+                var graphs = new List<byte[]>();
+                foreach (int width in new[] { 900, 1800 })
+                {
+                    Lay(root, width);
+                    var card = (FrameworkElement)s.Window.FindName("ReviewCard");
+                    double before = card.ActualWidth;
+                    List<BitmapSource> two = s.ReviewPictures().ConvertAll(p => (BitmapSource)p.Frames[0]);
+                    Check("in a window " + width + " wide the review is two pictures of 7:8", two.Count == 2 && two.All(p => Math.Abs(8.0 * p.PixelWidth / p.PixelHeight - 7) < 0.01),
+                        string.Join(", ", two.Select(p => p.PixelWidth + " x " + p.PixelHeight).ToArray()));
+                    var px = new byte[two[1].PixelWidth * two[1].PixelHeight * 4];
+                    two[1].CopyPixels(px, two[1].PixelWidth * 4, 0);
+                    graphs.Add(px);
+                    Check("and the page keeps its width", before > 0 && card.ActualWidth == before, before + " to " + card.ActualWidth);
+                }
+                Check("a narrow window cuts nothing off the pictures", graphs[0].SequenceEqual(graphs[1]), "different");
+                s.ShowReview(clicks);
+                Lay(root, 900);
+                Check("a mouse without a polling test needs one picture", s.ReviewPictures().Count == 1, s.ReviewPictures().Count.ToString());
+                s.ShowReview(freezer);
+                Check("one picture keeps the chosen name, two are numbered", MainScreen.PicturePaths(Path.Combine(dir, "a.b review.png"), 1).Single() == Path.Combine(dir, "a.b review.png")
+                    && MainScreen.PicturePaths(Path.Combine(dir, "a.b review.png"), 2).SequenceEqual(new[] { Path.Combine(dir, "a.b review 1.png"), Path.Combine(dir, "a.b review 2.png") }), "");
 
                 freezer.Recording = null;
                 s.ShowReview(freezer);

@@ -614,10 +614,12 @@
 
             <p:PixelBox x:Name="ReviewCard" Style="{StaticResource Panel}" Padding="24">
               <StackPanel>
-                <TextBlock x:Name="ReviewName" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock x:Name="ReviewBasis" Style="{StaticResource Note}" Margin="0,2,0,16"/>
+                <StackPanel x:Name="CardTitle" Margin="0,0,0,16">
+                  <TextBlock x:Name="ReviewName" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="ReviewBasis" Style="{StaticResource Note}" Margin="0,2,0,0"/>
+                </StackPanel>
 
-                <p:PixelBox Style="{StaticResource Inset}">
+                <p:PixelBox x:Name="CardScores" Style="{StaticResource Inset}">
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid VerticalAlignment="Center">
@@ -654,14 +656,14 @@
                 </p:PixelBox>
 
                 <StackPanel x:Name="ReviewPolling">
-                  <p:PixelBox Style="{StaticResource Inset}" Margin="0,14,0,0">
+                  <p:PixelBox x:Name="CardRates" Style="{StaticResource Inset}" Margin="0,14,0,0">
                     <StackPanel>
                       <TextBlock Text="Polling by rate" FontWeight="SemiBold" Margin="0,0,0,4"/>
                       <StackPanel x:Name="ReviewRates"/>
                       <TextBlock Text="Each block is a test. The tall mark is the median. 1% low is the rate during the slowest 1% of waits." Style="{StaticResource Note}" Margin="0,8,0,0"/>
                     </StackPanel>
                   </p:PixelBox>
-                  <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                  <p:PixelBox x:Name="CardWaits" Style="{StaticResource Inset}" Margin="0,12,0,0">
                     <StackPanel>
                       <TextBlock Text="Waits between reports" FontWeight="SemiBold" Margin="0,0,0,4"/>
                       <StackPanel x:Name="ReviewWaitTable"/>
@@ -694,7 +696,7 @@
                       </p:PixelBox>
                     </Grid>
                   </StackPanel>
-                  <Grid Margin="0,12,0,0">
+                  <Grid x:Name="CardSpread" Margin="0,12,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <p:PixelBox Style="{StaticResource Inset}">
                       <StackPanel>
@@ -721,7 +723,7 @@
                   </StackPanel>
                 </p:PixelBox>
 
-                <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
+                <p:PixelBox x:Name="CardFinal" Style="{StaticResource Inset}" Margin="0,12,0,0">
                   <StackPanel>
                     <p:PixelText Text="Final review" Size="3" HorizontalAlignment="Left" Margin="0,4,0,16"/>
                     <DockPanel>
@@ -744,7 +746,7 @@
                     </Grid>
                   </StackPanel>
                 </p:PixelBox>
-                <TextBlock Text="Measured with MouseMan: when reports reach Windows, not click delay." Style="{StaticResource Note}" Margin="0,16,0,0"/>
+                <TextBlock x:Name="CardFoot" Text="Measured with MouseMan: when reports reach Windows, not click delay." Style="{StaticResource Note}" Margin="0,16,0,0"/>
               </StackPanel>
             </p:PixelBox>
 
@@ -755,7 +757,7 @@
               </StackPanel>
             </p:PixelBox>
             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-              <Button x:Name="SaveReview" Style="{StaticResource Plain}" Content="Save as picture" Margin="0,0,10,0"/>
+              <Button x:Name="SaveReview" Style="{StaticResource Plain}" Content="Save as pictures" Margin="0,0,10,0"/>
               <Button x:Name="CopyReview" Style="{StaticResource Plain}" Content="Copy as text"/>
               <TextBlock x:Name="ReviewSaid" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="14,0,0,0"/>
             </StackPanel>
