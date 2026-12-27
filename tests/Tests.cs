@@ -286,6 +286,22 @@ namespace MouseMan
                 new Fake { Hz = 8000, JitterUs = 8, Counts = 0.6 },
                 r => r.RateHz == 8000 && r.TooSlow && r.Lost < 5);
 
+            foreach (int hz in new[] { 1000, 8000 })
+            {
+                var lose = new Random(3);
+                Expect("8% lost at " + hz + " Hz can't hide behind slow movement", new Fake { Hz = hz, JitterUs = 8, Counts = 1, Drop = (i, us) => lose.NextDouble() < 0.08 },
+                    r => r.Verdict == Verdict.NotEnough && r.TooSlow && r.Headline == "Moved too slowly to judge" && r.Tips[0].Contains("times as fast"));
+                lose = new Random(3);
+                Expect("the same loss at " + hz + " Hz is judged at 2 counts a report", new Fake { Hz = hz, JitterUs = 8, Counts = 2, Drop = (i, us) => lose.NextDouble() < 0.08 },
+                    r => r.Verdict == Verdict.Unreliable && !r.TooSlow && Math.Abs(r.DeliveredPct - 92) < 1);
+            }
+            var half = new Random(3);
+            Expect("slow parts are left out, and don't water down the loss in the fast ones",
+                new Fake { Counts = 4, Speed = us => us % 2e6 < 1e6 ? 1 : 0.25, Drop = (i, us) => half.NextDouble() < 0.08 },
+                r => Math.Abs(r.DeliveredPct - 92) < 1.5 && r.MovingSec > 4.5 && r.MovingSec < 5.5 && r.Tips.Exists(x => x.Contains("left out")));
+            Expect("a mouse that never skips is judged, however slow", new Fake { Counts = 1 }, r => r.Verdict == Verdict.Steady && r.MovingSec > 9);
+            Expect("nor do a few skips in a slow test matter", new Fake { Counts = 1, Drop = (i, us) => i % 2000 == 1000 }, r => r.Verdict == Verdict.Steady && r.MovingSec > 9);
+
             Expect("a 1000 Hz mouse sold as 4000 is called out", new Fake { Expected = 4000 },
                 r => r.Headline == "Polling at 1,000 Hz, not 4,000 Hz" && r.Verdict >= Verdict.Uneven);
 
@@ -384,6 +400,8 @@ namespace MouseMan
             tests.Add(Tested("Receiver", "Slow one", 9, new Fake()));
             Check("two names on one receiver stay apart", Reviewer.Build(tests, checks).Count == 4, Reviewer.Build(tests, checks).Count.ToString());
             Check("the text has a line for each rate", Reviewer.AsText(m).Contains("| 4,000 Hz | 1 |") && Reviewer.AsText(m).Contains("| 1,000 Hz | 5 |"), Reviewer.AsText(m));
+            tests.Add(Tested("Slow hand", "", 10, new Fake { Counts = 1, Drop = (i, us) => i % 12 == 0 }));
+            Check("a test that was too slow to judge stays out of the review", Reviewer.Build(tests, checks).Count == 4, Reviewer.Build(tests, checks).Count.ToString());
             Check("a mouse with only a button check is reviewed too", Reviewer.Build(new List<TestRecord>(), checks)[0].Best == null, "");
 
             string dir = Path.Combine(Path.GetTempPath(), "mouseman-check-" + Guid.NewGuid().ToString("N"));
@@ -436,6 +454,11 @@ namespace MouseMan
             Expect("a perfect mouse scores 10", new Fake { JitterUs = 0 }, r => r.Score == 10 && Analyzer.Ten(r.Score) == "10.0");
             Expect("one freeze caps the score at 4", new Fake { Drop = (i, us) => us > 4e6 && us < 4.05e6 },
                 r => r.Score <= 4 && r.Parts.Count == 4);
+            Func<double, Fake> freezing = sec => new Fake { Seconds = sec, Drop = (i, us) => us % 1e7 > 4e6 && us % 1e7 < 4.05e6 };
+            Expect("a freeze every 10 s scores 4 in a 10 s test", freezing(10), r => r.Freezes == 1 && r.Score == 4);
+            Expect("and 4 in a 60 s test", freezing(60), r => r.Freezes == 6 && r.Score == 4);
+            Expect("one freeze in 60 s still costs as much", new Fake { Seconds = 60, Drop = (i, us) => us > 4e6 && us < 4.05e6 }, r => r.Freezes == 1 && r.Score == 4);
+            Check("more freezes in the same time score lower", Analyzer.FreezeGrade(2, 10) < 4 && Analyzer.FreezeGrade(2, 10) == Analyzer.FreezeGrade(12, 60) && Analyzer.FreezeGrade(4, 10) == 0, Analyzer.FreezeGrade(2, 10).ToString());
             Expect("a wobbly rhythm shows even when all reports arrive", new Fake { JitterUs = 900 },
                 r => r.Lost < 20 && r.DriftPct > 15 && r.Score < 9 && Analyzer.Ten(r.Score) != "10.0");
             Expect("the score is the weakest part", new Fake { Drop = (i, us) => i % 200 == 0 },

@@ -373,7 +373,7 @@
                         <p:PixelBox Style="{StaticResource Inset}" Margin="0,12,0,0">
                           <StackPanel>
                             <TextBlock Text="Reports per second" FontWeight="SemiBold"/>
-                            <TextBlock Text="A steady mouse stays on the dashed line. Gaps are moments you were not moving. Click anywhere for a closer look." Style="{StaticResource Note}" Margin="0,0,0,8"/>
+                            <TextBlock Text="A steady mouse stays on the dashed line. Gaps are moments you were not moving, or too slowly to judge. Click anywhere for a closer look." Style="{StaticResource Note}" Margin="0,0,0,8"/>
                             <Border x:Name="RateChart" Height="150"/>
                           </StackPanel>
                         </p:PixelBox>

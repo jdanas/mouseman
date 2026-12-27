@@ -111,6 +111,8 @@ namespace MouseMan
 
         // Below this many counts per report the sensor may simply have had nothing to send.
         const double MinCounts = 1.5;
+        // What to aim for instead, with some room for the slower parts of a circle.
+        const double AimCounts = 2;
         const double MinMovingSec = 2.0;
         const int MinReports = 100;
 
@@ -153,6 +155,21 @@ namespace MouseMan
             int side = Math.Max(3, (int)Math.Round(20000 / slot));
             double pauseUs = Math.Max(20000, 3 * slot);
 
+            // A slow mouse skips reports because it has nothing to send, and a lost one looks the same. A few
+            // skips can't hide much. With more of them, nothing that slow is judged: counting only the reports
+            // that did come would make any mouse look good.
+            const int Near = 3;
+            var slowAt = new bool[n];
+            double skipped = 0, activeUs = 0;
+            for (int i = 1; i < n; i++)
+            {
+                if (dt[i] >= pauseUs) continue;
+                activeUs += dt[i];
+                slowAt[i] = Math.Min(MeanMag(sumMag, i - Near, i), MeanMag(sumMag, i + 1, i + 1 + Near)) < MinCounts;
+                if (slowAt[i] && dt[i] > 1.5 * slot) skipped += Math.Max(1, Math.Round(dt[i] / slot) - 1);
+            }
+            bool leaveOutSlow = skipped > 0.001 * (n - 1 + skipped);
+
             var judged = new bool[n];
             double movingUs = 0;
             int slow = 0;
@@ -161,27 +178,23 @@ namespace MouseMan
             for (int i = 1; i < n; i++)
             {
                 double d = dt[i];
+                if (slowAt[i] && (leaveOutSlow || d > 1.5 * slot))
+                {
+                    slow++;
+                    r.Waits[i] = Wait.TooSlow;
+                    continue;
+                }
                 if (d > 1.5 * slot)
                 {
-                    bool longGap = d >= pauseUs;
-                    int look = longGap ? side : 3;
-                    // Skip report i itself: after a gap it can carry all the movement that piled up.
-                    double before = MeanMag(sumMag, i - look, i);
-                    double after = MeanMag(sumMag, i + 1, i + 1 + look);
-                    double weakest = Math.Min(before, after);
-                    if (longGap)
+                    if (d >= pauseUs)
                     {
+                        // Skip report i itself: after a gap it can carry all the movement that piled up.
+                        double weakest = Math.Min(MeanMag(sumMag, i - side, i), MeanMag(sumMag, i + 1, i + 1 + side));
                         if (weakest < MinCounts || weakest < 0.3 * medianMag)
                         {
                             r.Waits[i] = Wait.Paused;
                             continue;
                         }
-                    }
-                    else if (weakest < MinCounts)
-                    {
-                        slow++;
-                        r.Waits[i] = Wait.TooSlow;
-                        continue;
                     }
 
                     int missing = Math.Max(1, (int)Math.Round(d / slot) - 1);
@@ -247,7 +260,11 @@ namespace MouseMan
             }
             r.CleanPct = slices == 0 ? 0 : 100.0 * clean / slices;
 
-            if (r.MovingSec < MinMovingSec && r.Freezes == 0) NotEnough(r);
+            if (r.MovingSec < MinMovingSec && r.Freezes == 0)
+            {
+                if (r.TooSlow && activeUs / 1e6 >= MinMovingSec) TooSlow(r, sumMag[n] / (activeUs / 1e6));
+                else NotEnough(r);
+            }
             else Judge(run, r);
             return r;
         }
@@ -394,6 +411,19 @@ namespace MouseMan
             r.Detail = "Keep the mouse moving in quick circles for the whole test, then run it again.";
         }
 
+        /// <summary>There was enough movement, but too little of it was fast enough to tell a lost report from one that was never sent.</summary>
+        static void TooSlow(RunResult r, double countsPerSec)
+        {
+            double aim = AimCounts * r.RateHz;
+            r.Verdict = Verdict.NotEnough;
+            r.Headline = "Moved too slowly to judge";
+            r.Detail = "You moved at about " + Num(countsPerSec) + " counts per second. At " + Num(r.RateHz) + " Hz, aim for "
+                + Num(aim) + " or more.";
+            r.Tips.Add(countsPerSec < aim
+                ? "Move " + (Math.Ceiling(aim / countsPerSec * 10) / 10).ToString("0.0", CultureInfo.InvariantCulture) + " times as fast, or raise the DPI by as much."
+                : "Keep the same speed all the way around, or raise the DPI.");
+        }
+
         /// <summary>
         /// The time between reports when all is well. Starts from how many reports fit in the busiest
         /// 100 ms windows (immune to bunching), then refines with the intervals near that value.
@@ -529,7 +559,7 @@ namespace MouseMan
                 Note = "Within half a beat of when it was due." });
             r.Parts.Add(new Part { Name = "Rhythm", Figure = Pct(100 - r.DriftPct), Grade = Grade(r.DriftPct, 0, 10, 25, 40, 50),
                 Note = "How closely the gaps between reports match each other." });
-            r.Parts.Add(new Part { Name = "Freezes", Figure = Num(r.Freezes), Grade = Grade(r.Freezes, 0, 0.1, 0.5, 1, 4),
+            r.Parts.Add(new Part { Name = "Freezes", Figure = Num(r.Freezes), Grade = FreezeGrade(r.Freezes, run.DurationSec),
                 Note = r.Freezes == 0 ? "It never went silent mid-movement." : "Times it went silent mid-movement." });
             foreach (Part p in r.Parts) if (r.Weakest == null || p.Grade < r.Weakest.Grade) r.Weakest = p;
             r.Verdict = VerdictFor(r.Score);
@@ -551,7 +581,7 @@ namespace MouseMan
                 + r.MovingSec.ToString("0.0", CultureInfo.InvariantCulture) + " s of movement.";
 
             if (r.TooSlow)
-                r.Tips.Add("You moved slowly for part of the test, so the mouse had nothing to send at times. Move faster or raise the DPI for a clearer result.");
+                r.Tips.Add("You moved slowly for part of the test. That part was left out, because a slow mouse has nothing to send at times. Move faster or raise the DPI for a clearer result.");
             if (wrongRate && r.RateHz < run.ExpectedHz)
                 r.Tips.Add("Check the rate set in the mouse's own software. For 2,000 Hz and up, the receiver usually has to support it too.");
             if (r.Freezes > 0)
@@ -579,6 +609,12 @@ namespace MouseMan
 
         public static double DeliveryGrade(double pct) { return Grade(pct, 100, 99.9, 99, 95, 80); }
         public static double TimingGrade(double pct) { return Grade(pct, 100, 99, 95, 85, 50); }
+
+        /// <summary>By how many there were in every 10 s, so a longer test isn't judged harder. A single one always costs as much as one in 10 s.</summary>
+        public static double FreezeGrade(int freezes, double durationSec)
+        {
+            return Grade(freezes == 0 ? 0 : Math.Max(1, freezes / Math.Max(1, durationSec / 10)), 0, 0.1, 0.5, 1, 4);
+        }
 
         /// <summary>Turns a figure into 0 to 10, given the figures that earn a 10, 9, 7, 4 and 0.</summary>
         public static double Grade(double v, params double[] at)
