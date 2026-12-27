@@ -82,7 +82,8 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{x:Static p:Pixel.BarInk}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="Track" Property="Fill" Value="{x:Static p:Pixel.Accent}"/>
+                <Setter TargetName="Track" Property="Fill" Value="{x:Static p:Pixel.BarInk}"/>
+                <Setter TargetName="Knob" Property="Fill" Value="{x:Static p:Pixel.Bar}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -155,7 +156,10 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Fill" Value="{x:Static p:Pixel.AccentHover}"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Margin" Value="0,4,0,0"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Fill" Value="{x:Static p:Pixel.Mid}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Face" Property="Fill" Value="{x:Static p:Pixel.Mid}"/>
+                <Setter Property="Foreground" Value="{x:Static p:Pixel.Page}"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

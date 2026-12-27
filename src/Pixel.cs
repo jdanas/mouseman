@@ -17,31 +17,31 @@ namespace MouseMan
     {
         static readonly List<Tint> Tints = new List<Tint>();
 
-        // Each tone in Cherry Classic, and in dark mode.
-        public static readonly Brush Page = Tone("#FFF0D4", "#0C0C0C"), Surface = Tone("#F8DFB8", "#1A1A1A"), Rule = Tone("#CF9F6C", "#4A4A4A"),
-            Mid = Tone("#7A4030", "#A3A3A3"), Ink = Tone("#3B0A12", "#F2F2F2");
+        // Each tone in the light theme, which is a vault suit on old paper, and in dark mode, which is a green terminal.
+        public static readonly Brush Page = Tone("#F6EFD8", "#08130C"), Surface = Tone("#E9DFBD", "#10231A"), Rule = Tone("#B9A970", "#2F5F41"),
+            Mid = Tone("#4F5B66", "#74B98A"), Ink = Tone("#0E2238", "#A6F2B8");
         /// <summary>What is measured: dials, bars, lines and pressed buttons.</summary>
-        public static readonly Brush Lit = Tone("#C81E2A", "#F2F2F2");
+        public static readonly Brush Lit = Tone("#2160B0", "#62E388");
         /// <summary>The top bar, its words, and the line that marks the open page.</summary>
-        public static readonly Brush Bar = Tone("#C81E2A", "#0C0C0C"), BarInk = Tone("#FFF0D4", "#F2F2F2"), BarMid = Tone("#FFE3C4", "#A3A3A3"),
-            BarRule = Tone("#7E0F1E", "#4A4A4A"), BarMark = Tone("#FFF0D4", "#EE4433");
-        /// <summary>The main button, which is cherry in both.</summary>
-        public static readonly Brush Accent = Tone("#C81E2A", "#C81E2A"), AccentHover = Tone("#DD2C35", "#DD2C35"),
-            AccentLedge = Tone("#7E0F1E", "#7E0F1E"), OnAccent = Tone("#FFF0D4", "#FFF0D4");
+        public static readonly Brush Bar = Tone("#1B4F91", "#08130C"), BarInk = Tone("#FFF4CF", "#A6F2B8"), BarMid = Tone("#D3E2F2", "#74B98A"),
+            BarRule = Tone("#0E2E5C", "#2F5F41"), BarMark = Tone("#FFC72C", "#62E388");
+        /// <summary>The main button.</summary>
+        public static readonly Brush Accent = Tone("#FFC72C", "#62E388"), AccentHover = Tone("#FFD55E", "#86EFA4"),
+            AccentLedge = Tone("#B5790A", "#2F8A4C"), OnAccent = Tone("#0E2238", "#08130C");
 
         /// <summary>The colours that drawings bring themselves, by their letter in Pixels.txt.</summary>
         static readonly Dictionary<char, Brush> Paints = new Dictionary<char, Brush>
         {
-            { 'k', Tone("#140B0C", "#140B0C") }, { 'd', Tone("#7E0F1E", "#7E0F1E") }, { 'r', Tone("#C81E2A", "#C81E2A") }, { 'h', Tone("#EE4433", "#EE4433") },
-            { 'b', Tone("#A8661A", "#A8661A") }, { 'g', Tone("#F0AE2E", "#F0AE2E") }, { 't', Tone("#E3BD8A", "#E3BD8A") }, { 'w', Tone("#FFF0D4", "#FFF0D4") },
-            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
+            { 'k', Tone("#0B1B30", "#0B1B30") }, { 'd', Tone("#123A70", "#123A70") }, { 'v', Tone("#2160B0", "#2160B0") }, { 'h', Tone("#5C9BE6", "#5C9BE6") },
+            { 'b', Tone("#B5790A", "#B5790A") }, { 'g', Tone("#FFC72C", "#FFC72C") }, { 't', Tone("#D9CC9A", "#D9CC9A") }, { 'w', Tone("#FFF4CF", "#FFF4CF") },
+            { 'n', Tone("#3A3F45", "#3A3F45") }, { 'm', Tone("#8E949B", "#8E949B") }
         };
-        /// <summary>The same colours for drawings that turn grey in dark mode.</summary>
+        /// <summary>The same colours for drawings that turn green in dark mode.</summary>
         static readonly Dictionary<char, Brush> Fading = new Dictionary<char, Brush>
         {
-            { 'k', Tone("#140B0C", "#0C0C0C") }, { 'd', Tone("#7E0F1E", "#5C5C5C") }, { 'r', Tone("#C81E2A", "#858585") }, { 'h', Tone("#EE4433", "#BDBDBD") },
-            { 'b', Tone("#A8661A", "#7A7A7A") }, { 'g', Tone("#F0AE2E", "#CFCFCF") }, { 't', Tone("#E3BD8A", "#A3A3A3") }, { 'w', Tone("#FFF0D4", "#F2F2F2") },
-            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
+            { 'k', Tone("#0B1B30", "#08130C") }, { 'd', Tone("#123A70", "#1A4A2B") }, { 'v', Tone("#2160B0", "#287041") }, { 'h', Tone("#5C9BE6", "#4FB06F") },
+            { 'b', Tone("#B5790A", "#3F8F5A") }, { 'g', Tone("#FFC72C", "#7FE09A") }, { 't', Tone("#D9CC9A", "#5DA877") }, { 'w', Tone("#FFF4CF", "#D2FFDC") },
+            { 'n', Tone("#3A3F45", "#1B3626") }, { 'm', Tone("#8E949B", "#4C7F5E") }
         };
 
         static bool _dark;
@@ -90,7 +90,7 @@ namespace MouseMan
             }
         }
 
-        /// <summary>A brush that is one colour in Cherry Classic and another in dark mode.</summary>
+        /// <summary>A brush that is one colour in the light theme and another in dark mode.</summary>
         public static Brush Tone(string day, string night)
         {
             var t = new Tint { Day = (Color)ColorConverter.ConvertFromString(day), Night = (Color)ColorConverter.ConvertFromString(night) };
@@ -322,7 +322,7 @@ namespace MouseMan
         public double Size { get { return (double)GetValue(SizeProperty); } set { SetValue(SizeProperty, value); } }
         public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty) ?? Pixel.Ink; } set { SetValue(ForegroundProperty, value); } }
 
-        /// <summary>Whether its own colours turn grey in dark mode. The program icon keeps them.</summary>
+        /// <summary>Whether its own colours turn green in dark mode. The program icon keeps them.</summary>
         public bool Fades { get; set; }
 
         string _pressed = "", _tested = "";

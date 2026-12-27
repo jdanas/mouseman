@@ -83,7 +83,6 @@ namespace MouseMan
             using (var r = new StreamReader(me.GetManifestResourceStream("Main.xaml")))
                 // The tests are a separate program with the same parts in it, so the name differs there.
                 Window = (Window)XamlReader.Parse(r.ReadToEnd().Replace("assembly=MouseMan", "assembly=" + me.GetName().Name));
-            Window.Icon = Picture("icon", 4);
             var dark = Get<CheckBox>("DarkMode");
             dark.IsChecked = Pixel.Dark;
             dark.Checked += delegate { SwitchTheme(true); };
@@ -194,7 +193,7 @@ namespace MouseMan
 
         T Get<T>(string name) where T : class { return (T)Window.FindName(name); }
 
-        /// <summary>One of our pixel pictures as an image, for the window and program icon.</summary>
+        /// <summary>One of our pixel pictures as an image, for the program icon.</summary>
         public static BitmapSource Picture(string name, int size)
         {
             var sprite = new Sprite { Picture = name, Size = size };
@@ -920,8 +919,8 @@ namespace MouseMan
                 lines.Children.Add(new TextBlock { Text = runs[i].Rate + ", " + verdict, FontSize = 14 });
                 lines.Children.Add(new TextBlock { Text = runs[i].WhenText, Style = note });
                 var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-                if (Pixel.Sprites.ContainsKey("cap-" + verdict))
-                    line.Children.Add(new Sprite { Picture = "cap-" + verdict, Size = 2, Fades = true, Margin = new Thickness(0, 0, 12, 0) });
+                if (Pixel.Sprites.ContainsKey("door-" + verdict))
+                    line.Children.Add(new Sprite { Picture = "door-" + verdict, Size = 2, Fades = true, Margin = new Thickness(0, 0, 12, 0) });
                 line.Children.Add(lines);
                 recent.Children.Add(line);
             }
