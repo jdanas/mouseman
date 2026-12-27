@@ -246,33 +246,80 @@ namespace MouseMan
         {
             string name = _shown.Name;
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
-            var ask = new Microsoft.Win32.SaveFileDialog { FileName = name.Trim() + " review.png", Filter = "PNG picture|*.png", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+            var ask = new Microsoft.Win32.SaveFileDialog { FileName = name.Trim() + " review.png", Filter = "PNG picture|*.png", OverwritePrompt = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
             if (ask.ShowDialog(Window) != true) return;
+            List<PngBitmapEncoder> pictures = ReviewPictures();
+            List<string> paths = PicturePaths(ask.FileName, pictures.Count);
+            string[] there = paths.Where(File.Exists).Select(Path.GetFileName).ToArray();
+            if (there.Length > 0 && MessageBox.Show(Window, "Replace " + string.Join(" and ", there) + "?", "MouseMan", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             try
             {
-                using (var f = File.Create(ask.FileName)) ReviewPicture().Save(f);
-                ReviewSays("Saved " + Path.GetFileName(ask.FileName) + ".");
+                for (int i = 0; i < paths.Count; i++)
+                    using (var f = File.Create(paths[i])) pictures[i].Save(f);
+                ReviewSays("Saved " + string.Join(" and ", paths.Select(Path.GetFileName).ToArray()) + ".");
             }
             catch (Exception e)
             {
                 if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-                ReviewSays("The picture could not be saved: " + e.Message);
+                ReviewSays("The pictures could not be saved: " + e.Message);
             }
         }
 
-        /// <summary>The review without the buttons around it, at twice the size so it stays sharp in an article.</summary>
-        public PngBitmapEncoder ReviewPicture()
+        /// <summary>One picture keeps the chosen name. Several get a number behind it, in the order to post them.</summary>
+        public static List<string> PicturePaths(string chosen, int count)
         {
+            if (count == 1) return new List<string> { chosen };
+            string start = Path.Combine(Path.GetDirectoryName(chosen), Path.GetFileNameWithoutExtension(chosen));
+            return Enumerable.Range(1, count).Select(i => start + " " + i + ".png").ToList();
+        }
+
+        /// <summary>
+        /// The review as pictures for a post: the verdict and the figures, then the graphs. X shows two pictures
+        /// side by side at 7:8 and crops the rest, so both have that shape, whatever the size of the window.
+        /// </summary>
+        public List<PngBitmapEncoder> ReviewPictures()
+        {
+            const double Wide = 1008, Edge = 24, Gap = 12;
             var card = Get<FrameworkElement>("ReviewCard");
-            const double Edge = 24;
-            double w = card.ActualWidth + 2 * Edge, h = card.ActualHeight + 2 * Edge;
+            // Laid out by hand, because the page would cut off what sticks out of a narrow window.
+            card.Measure(new Size(Wide, double.PositiveInfinity));
+            card.Arrange(new Rect(0, 0, Wide, card.DesiredSize.Height));
+            try
+            {
+                var pages = new List<string[]> { new[] { "CardTitle", "CardScores", "CardFinal", "CardRates", "CardWaits", "CardFoot" } };
+                if (_shown.Best == null) pages[0] = new[] { "CardTitle", "CardScores", "CardFinal", "ReviewChecks", "CardFoot" };
+                else pages.Add(new[] { "CardTitle", "ReviewGraphs", "CardSpread", "ReviewChecks", "CardFoot" });
+
+                List<List<Rect>> cuts = pages.ConvertAll(page => page.Select(n => Get<FrameworkElement>(n)).Where(e => e.Visibility == Visibility.Visible)
+                    .Select(e => e.TransformToAncestor(card).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight))).ToList());
+                double high = cuts.Max(c => c.Sum(r => r.Height) + Gap * (c.Count - 1)) + 2 * Edge;
+                double w = Math.Max(cuts.Max(c => c.Max(r => r.Width)) + 2 * Edge, high * 7 / 8), h = w * 8 / 7;
+                return cuts.ConvertAll(c => Picture(card, c, w, h, Gap));
+            }
+            finally
+            {
+                card.InvalidateMeasure();
+                ((UIElement)VisualTreeHelper.GetParent(card)).InvalidateMeasure();
+                card.UpdateLayout();
+            }
+        }
+
+        /// <summary>Stacks parts of the card in the middle of a picture, at twice the size so it stays sharp.</summary>
+        static PngBitmapEncoder Picture(FrameworkElement card, List<Rect> cuts, double w, double h, double gap)
+        {
             var v = new DrawingVisual();
             using (DrawingContext dc = v.RenderOpen())
             {
                 dc.DrawRectangle(Pixel.Page, null, new Rect(0, 0, w, h));
-                dc.DrawRectangle(new VisualBrush(card), null, new Rect(Edge, Edge, card.ActualWidth, card.ActualHeight));
+                double x = Math.Round((w - cuts.Max(r => r.Width)) / 2), y = Math.Round((h - cuts.Sum(r => r.Height) - gap * (cuts.Count - 1)) / 2);
+                foreach (Rect r in cuts)
+                {
+                    var part = new VisualBrush(card) { Viewbox = new Rect(r.X / card.ActualWidth, r.Y / card.ActualHeight, r.Width / card.ActualWidth, r.Height / card.ActualHeight) };
+                    dc.DrawRectangle(part, null, new Rect(x, y, r.Width, r.Height));
+                    y += r.Height + gap;
+                }
             }
-            var bmp = new RenderTargetBitmap((int)(2 * w), (int)(2 * h), 192, 192, PixelFormats.Pbgra32);
+            var bmp = new RenderTargetBitmap((int)Math.Round(2 * w), (int)Math.Round(2 * h), 192, 192, PixelFormats.Pbgra32);
             bmp.Render(v);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bmp));

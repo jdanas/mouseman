@@ -198,7 +198,9 @@ namespace MouseMan
             m.ShowPage("PageReview");
             ((System.Windows.Controls.RadioButton)m.Window.FindName("TabCheckup")).IsChecked = false;
             Shot(m, dir, name);
-            using (var f = File.Create(Path.Combine(dir, "8-review-picture.png"))) m.ReviewPicture().Save(f);
+            var pictures = m.ReviewPictures();
+            for (int i = 0; i < pictures.Count; i++)
+                using (var f = File.Create(Path.Combine(dir, "8-review-picture-" + (i + 1) + ".png"))) pictures[i].Save(f);
             return 0;
         }
 

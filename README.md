@@ -76,7 +76,7 @@ To teach it another mouse, add a driver in `src/TravelDrivers.cs`.
 
 ## Reviewing a mouse
 
-![The review page, with example data](docs/review.png)
+<img src="docs/review-1.png" width="49%" alt="A review with example data: the verdict and the figures"> <img src="docs/review-2.png" width="49%" alt="The graphs of the same review">
 
 One test can be lucky or unlucky, so the **Review** page puts all saved tests of a mouse together:
 
@@ -89,7 +89,7 @@ One test can be lucky or unlucky, so the **Review** page puts all saved tests of
 - **Final review**: the score, the best rate, and the good and weak points.
 - **Your mice**: a table to compare them, once you have tested more than one.
 
-**Save as picture** and **Copy as text** (Markdown) put the review into an article or a forum post.
+**Save as pictures** makes two pictures for one post on X: the verdict with the figures, and the graphs. Both are 7:8, the shape X shows two pictures in. **Copy as text** (Markdown) is for an article or a forum.
 
 Button and wheel checks are saved when you finish them, or as soon as they find a fault. Mice are told apart by the name they give Windows. If two mice share a receiver, type your own name for each in the side column.
 

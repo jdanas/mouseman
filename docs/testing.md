@@ -45,7 +45,7 @@ Coverage only shows that a line ran. To see whether the tests would notice a fau
 2. Run a 60 second test at the fastest rate the mouse has.
 3. Pull out the receiver during a test. The app must not hang.
 4. Click each button 10 times and scroll both ways.
-5. Open **Review**. Check the graphs, **Copy as text** and **Save as picture**, in both themes.
+5. Open **Review**. Check the graphs, **Copy as text** and **Save as pictures**, in both themes.
 6. Open **History** and reopen an old test.
 7. With a magnetic mouse, open **Actuation** and press slowly.
 
