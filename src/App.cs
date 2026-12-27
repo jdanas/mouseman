@@ -450,7 +450,7 @@ namespace MouseMan
             sheet.Children.Add(new PixelText { Text = _result.Headline, Size = 3, HorizontalAlignment = HorizontalAlignment.Left });
             sheet.Children.Add(new TextBlock { Text = Get<TextBlock>("Detail").Text, Style = (Style)Window.FindResource("Body"), Margin = new Thickness(0, 16, 0, 0) });
             sheet.Children.Add(new TextBlock { Text = Get<TextBlock>("RunInfo").Text, Style = (Style)Window.FindResource("Note"), Margin = new Thickness(0, 2, 0, 4) });
-            AddChart(sheet, rate, 150, "Reports per second", "A steady mouse stays on the dashed line. Gaps are moments you were not moving.");
+            AddChart(sheet, rate, 150, "Reports per second", "A steady mouse stays on the dashed line. Gaps are moments you were not moving, or too slowly to judge.");
             AddChart(sheet, gap, 150, "Longest wait between two reports", "Spikes are the moments a report came late or not at all.");
             AddChart(sheet, look, 170, "Closer look: " + Get<TextBlock>("LookWhen").Text,
                 "The stretch marked in the graphs above. Each bar is one report, as tall as the wait before it. Bright bars came late. Hollow squares never came.");

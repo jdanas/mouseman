@@ -97,7 +97,7 @@ Button and wheel checks are saved when you finish them, or as soon as they find 
 
 Four things each get a mark from 0 to 10, and the reliability score is the lowest of them. That way one weakness can't hide behind the rest.
 
-| Result | Score | Delivery: reports that arrived | Timing: reports on time | Rhythm: evenness of the gaps | Freezes |
+| Result | Score | Delivery: reports that arrived | Timing: reports on time | Rhythm: evenness of the gaps | Freezes in 10 s |
 |---|---|---|---|---|---|
 | Steady | 9 or more | 99.9% or more | 99% or more | 90% or more | 0 |
 | Good | 7 or more | 99% or more | 95% or more | 75% or more | 0 |
@@ -111,7 +111,8 @@ These limits are our own choice, not a standard. They are in `Judge` in `src/Ana
 - **On time** means within half a slot of when it was due. At 1,000 Hz a slot is 1 ms.
 - **Rhythm** is how far a typical gap between two reports is from the expected one. 100% means every gap is the same.
 - **Late or missing**: if the reports after a gap are squeezed together and the count works out, they were late. Otherwise they are missing.
-- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after, with reports that never came. If they all arrive afterwards they count as late, not as a freeze. Lifting the mouse looks the same as a freeze.
+- **Freeze**: 20 ms or more of silence while the mouse was moving fast before and after, with reports that never came. If they all arrive afterwards they count as late, not as a freeze. Lifting the mouse looks the same as a freeze. Freezes are graded by how many there were in every 10 s, so a longer test isn't judged harder. A single one counts as one in 10 s, however long the test was.
+- **Too slow**: below 1.5 counts per report a mouse has nothing to send at times, and that looks the same as a lost report. If more than 0.1% of reports are missing in such slow movement, all of it is left out. With less than 2 s of faster movement left there is no score, and the app says how much faster to move.
 
 In a review:
 
@@ -125,7 +126,7 @@ In a review:
 ## Limits
 
 - It measures when reports reach Windows. It can't see inside the mouse, and it doesn't measure click-to-screen delay.
-- A slow-moving mouse has nothing to send at times. The app says so when that affects a result.
+- A slow-moving mouse has nothing to send at times, so slow movement can't always be judged. See **Too slow** above.
 - Remote desktop and most virtual machines send positions instead of movement, so they can't be tested.
 
 ## Where things are
