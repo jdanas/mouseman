@@ -34,8 +34,7 @@ namespace MouseMan
         {
             { 'k', Tone("#140B0C", "#140B0C") }, { 'd', Tone("#7E0F1E", "#7E0F1E") }, { 'r', Tone("#C81E2A", "#C81E2A") }, { 'h', Tone("#EE4433", "#EE4433") },
             { 'b', Tone("#A8661A", "#A8661A") }, { 'g', Tone("#F0AE2E", "#F0AE2E") }, { 't', Tone("#E3BD8A", "#E3BD8A") }, { 'w', Tone("#FFF0D4", "#FFF0D4") },
-            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") },
-            { 'v', Tone("#2160B0", "#2160B0") }, { 's', Tone("#5C9BE6", "#5C9BE6") }, { 'e', Tone("#123A70", "#123A70") }
+            { 'n', Tone("#3A3A3A", "#3A3A3A") }, { 'm', Tone("#8C8C8C", "#8C8C8C") }
         };
         /// <summary>The same colours for drawings that turn grey in dark mode.</summary>
         static readonly Dictionary<char, Brush> Fading = new Dictionary<char, Brush>

@@ -93,7 +93,7 @@ namespace MouseMan
             Check("left alone it falls asleep", mouse.Asleep, "awake");
             mouse.Press("L");
             Check("a click wakes it", !mouse.Asleep, "asleep");
-            Check("it is blue and yellow in Cherry Classic", Coloured(mouse) > 0, "grey");
+            Check("it is in colour in Cherry Classic", Coloured(mouse) > 0, "grey");
             Pixel.Dark = true;
             Check("and black, grey and white in dark mode", Coloured(mouse) == 0, Coloured(mouse) + " coloured pixels");
             int doors = 0;

@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 namespace MouseMan
 {
     /// <summary>
-    /// Draws docs/poster.png: the mouse in vault colours, in front of a vault door. The picture is tests/poster-art.png, in which one pixel
+    /// Draws docs/poster.png: the red mouse in front of a vault door. The picture is tests/poster-art.png, in which one pixel
     /// stands for a block of five by five. The words are set here.
     /// </summary>
     static class Poster

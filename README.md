@@ -2,7 +2,7 @@
 
 A small Windows app that checks whether your mouse really polls at the rate it should, and whether its buttons and wheel can be trusted.
 
-<img src="docs/poster.png" width="480" alt="MouseMan poster: a smiling computer mouse in blue and yellow, in front of a round vault door on a red sunburst, and the words Will your mouse survive?">
+<img src="docs/poster.png" width="480" alt="MouseMan poster: a smiling red computer mouse in front of a round vault door on a red sunburst, and the words Will your mouse survive?">
 
 The idea came from [InputLab](https://github.com/moneks1106-code/InputLab), which is free but closed source. MouseMan is written from scratch and shares no code, text or scoring with it.
 
@@ -147,7 +147,7 @@ In a review:
 
 ## Look
 
-The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in cherry red and cream, or in black, grey and white in dark mode. The mouse and the vault doors are inspired by Fallout. MouseMan has no connection to the makers of Fallout.
+The layout takes its cue from [Codédex](https://www.codedex.io): numbered steps on a rail, with a progress column beside them. The lettering and pictures are our own, in cherry red and cream, or in black, grey and white in dark mode. The vault doors are inspired by Fallout. MouseMan has no connection to the makers of Fallout.
 
 ## License
 

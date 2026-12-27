@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace MouseMan
 {
     /// <summary>
-    /// The mouse in vault colours. How far it is charged and how much it glows shows how good the mouse is, and it can follow the real
+    /// The mouse, in cherry red. How far it is charged and how much it glows shows how good the mouse is, and it can follow the real
     /// mouse: it leans when that moves, lights the buttons that are pressed and turns its wheel.
     /// It is drawn whole at any moment, so a picture of the page needs no animation to have run.
     /// </summary>
@@ -26,9 +26,9 @@ namespace MouseMan
         static readonly string[] Z = { "###", ".#.", "###" };
 
         // In dark mode it is black, grey and white, like the rest of the page.
-        static readonly Brush Light = Pixel.Tone("#5C9BE6", "#8C8C8C"), Blue = Pixel.Tone("#2160B0", "#5C5C5C"), Deep = Pixel.Tone("#123A70", "#363636"),
-            Slot = Pixel.Tone("#0B1B30", "#0C0C0C"), Cream = Pixel.Tone("#FFF4CF", "#F2F2F2"), Glow = Pixel.Tone("#B9D8FA", "#A3A3A3"),
-            Yellow = Pixel.Tone("#FFC72C", "#CFCFCF"), Brass = Pixel.Tone("#B5790A", "#7A7A7A"),
+        static readonly Brush Light = Pixel.Tone("#EE4433", "#8C8C8C"), Red = Pixel.Tone("#C81E2A", "#5C5C5C"), Deep = Pixel.Tone("#7E0F1E", "#363636"),
+            Slot = Pixel.Tone("#140B0C", "#0C0C0C"), Cream = Pixel.Tone("#FFF0D4", "#F2F2F2"), Glow = Pixel.Tone("#FFB59A", "#A3A3A3"),
+            Yellow = Pixel.Tone("#FFC72C", "#CFCFCF"), Brass = Pixel.Tone("#A8661A", "#7A7A7A"),
             Drained = Pixel.Tone("#C9CBC0", "#1A1A1A"), Shade = Pixel.Tone("#A3A89F", "#363636"), OnDrained = Pixel.Tone("#3B0A12", "#F2F2F2");
 
         public static readonly DependencyProperty SizeProperty = DependencyProperty.Register("Size", typeof(double), typeof(Mascot),
@@ -224,7 +224,7 @@ namespace MouseMan
                     if (row < Seam && (x < 0 && left || x > 0 && right)) b = u > 0.75 && odd ? Brass : Yellow;
                     else if (row < edge) b = u > 0.8 || u > 0.62 && odd ? Shade : Drained;
                     else if (row == edge) b = Glow;
-                    else b = u < 0.16 ? Light : u > 0.86 || u > 0.74 && odd ? Deep : Blue;
+                    else b = u < 0.16 ? Light : u > 0.86 || u > 0.74 && odd ? Deep : Red;
                     Set(x, row, b);
                 }
             }
@@ -236,7 +236,7 @@ namespace MouseMan
                 if (row > edge && row < Bottom && Math.Abs(x) < Half[row - Top] - 1 && !onFace) Set(x, row, b.Speed > 0.9 ? Yellow : Glow);
             }
 
-            // The yellow lines of a vault suit, which also part the two buttons
+            // The yellow lines that part the two buttons from each other and from the back
             for (int row = Top + 1; row < Seam; row++) Set(0, row, left || right ? Slot : row > edge ? Yellow : Brass);
             for (int x = -Half[Seam - Top] + 1; x < Half[Seam - Top]; x++) Set(x, Seam, Seam > edge ? Yellow : Brass);
             bool wheel = _wheelLit > 0 || _pressed.IndexOf('M') >= 0;
