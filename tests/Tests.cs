@@ -82,9 +82,9 @@ namespace MouseMan
             var mouse = new Mascot();
             mouse.Pour(9.6);
             double full = mouse.Level;
-            Check("a steady mouse is full", mouse.Mood == Verdict.Steady && full > 0.85, mouse.Mood + " " + full);
+            Check("a steady mouse is fully charged", mouse.Mood == Verdict.Steady && full > 0.85, mouse.Mood + " " + full);
             mouse.Pour(2);
-            Check("an unreliable one has gone flat", mouse.Mood == Verdict.Unreliable && mouse.Level < full / 3, mouse.Mood + " " + mouse.Level);
+            Check("an unreliable one is nearly drained", mouse.Mood == Verdict.Unreliable && mouse.Level < full / 3, mouse.Mood + " " + mouse.Level);
             for (int i = 0; i < 400; i++) mouse.Tick();
             Check("a mouse that shows a score stays awake", !mouse.Asleep, "asleep");
             mouse.Moved(5);
@@ -96,10 +96,11 @@ namespace MouseMan
             Check("it is in colour in Cherry Classic", Coloured(mouse) > 0, "grey");
             Pixel.Dark = true;
             Check("and black, grey and white in dark mode", Coloured(mouse) == 0, Coloured(mouse) + " coloured pixels");
-            int caps = 0;
-            foreach (string cap in new[] { "steady", "good", "uneven", "unreliable" }) caps += Coloured(new Sprite { Picture = "cap-" + cap, Fades = true });
-            Check("so are the bottle caps", caps == 0, caps + " coloured pixels");
-            Check("the program icon keeps its colours", Coloured(new Sprite { Picture = "icon" }) > 0, "grey");
+            int doors = 0;
+            foreach (string door in new[] { "steady", "good", "uneven", "unreliable" }) doors += Coloured(new Sprite { Picture = "door-" + door, Fades = true });
+            Check("so are the vault doors", doors == 0, doors + " coloured pixels");
+            foreach (int size in new[] { 16, 24, 32 })
+                Check("the program icon of " + size + " keeps its colours", Coloured(new Sprite { Picture = "icon-" + size }) > 0, "grey");
             Pixel.Dark = false;
         }
 
