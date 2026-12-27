@@ -222,15 +222,16 @@ namespace MouseMan
             return 0;
         }
 
-        /// <summary>Writes the program icon from the pixel picture.</summary>
+        /// <summary>Writes the program icon from the pixel pictures.</summary>
         public static int Icon(string path)
         {
-            int[] sizes = { 16, 32, 48, 256 };
+            // Each size is a whole multiple of a drawing made for it, so its pixels stay square.
+            int[] sizes = { 16, 24, 32, 48, 64, 256 }, drawn = { 16, 24, 32, 24, 32, 32 };
             var images = new byte[sizes.Length][];
             for (int i = 0; i < sizes.Length; i++)
             {
                 var png = new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(MainScreen.Picture("icon", sizes[i] / 16)));
+                png.Frames.Add(BitmapFrame.Create(MainScreen.Picture("icon-" + drawn[i], sizes[i] / drawn[i])));
                 using (var m = new MemoryStream()) { png.Save(m); images[i] = m.ToArray(); }
             }
             using (var w = new BinaryWriter(File.Create(path)))

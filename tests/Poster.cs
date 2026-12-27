@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 namespace MouseMan
 {
     /// <summary>
-    /// Draws docs/poster.png: the mouse as a bottle of soda. The picture is tests/poster-art.png, in which one pixel
+    /// Draws docs/poster.png: the red mouse in front of a vault door. The picture is tests/poster-art.png, in which one pixel
     /// stands for a block of five by five. The words are set here.
     /// </summary>
     static class Poster
@@ -34,10 +34,10 @@ namespace MouseMan
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
             Put(page, picture, 0, 0);
 
-            Brush foam = Pixel.Paint('w');
-            Put(page, new PixelText { Text = "Is your mouse flat?", Size = 8, Foreground = foam }, Edge, 1346);
-            Put(page, new TextBlock { Text = "Free mouse checkup for Windows", FontFamily = new FontFamily("Segoe UI"), FontSize = 27, Foreground = foam }, Edge, 1430);
-            var address = new PixelText { Text = "github.com/jdanas/mouseman", Size = 3, Foreground = foam };
+            Brush cream = Pixel.Paint('w');
+            Put(page, new PixelText { Text = "Will your mouse survive?", Size = 8, Foreground = cream }, Edge, 1346);
+            Put(page, new TextBlock { Text = "Free mouse checkup for Windows", FontFamily = new FontFamily("Segoe UI"), FontSize = 27, Foreground = cream }, Edge, 1430);
+            var address = new PixelText { Text = "github.com/jdanas/mouseman", Size = 3, Foreground = cream };
             address.Measure(new Size(W, H));
             Put(page, address, W - Edge - address.DesiredSize.Width, 1440);
 
